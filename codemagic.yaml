@@ -1,7 +1,7 @@
 # ═══════════════════════════════════════════════════════════════════════════
 # CONFIGURACIÓN DE CODEMAGIC PARA VIDEITOS APP
 # Este archivo define los flujos de trabajo para compilar Android e iOS,
-# inyectando variables seguras y preparando la firma automática.
+# inyectando variables seguras, logs detallados y firma automática.
 # ═══════════════════════════════════════════════════════════════════════════
 
 workflows:
@@ -114,9 +114,8 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 120
     integrations:
-      # ⚠️ CRÍTICO: Este nombre debe coincidir EXACTAMENTE con el nombre
-      # que le diste a tu integración de App Store Connect en Codemagic.
-      app_store_connect: AppStoreConnect
+      # [LOG] CORREGIDO: Nombre exacto de la integración en Codemagic
+      app_store_connect: Codemagic-v2
     environment:
       flutter: 3.50.0
       groups:
@@ -126,6 +125,17 @@ workflows:
         bundle_identifier: cl.videitos.app
 
     scripts:
+      # [LOG] CRÍTICO: Script para generar el perfil y certificado automáticamente
+      - name: Set up code signing settings on Xcode project
+        script: |
+          echo "🚀 [LOG] Iniciando configuración de firma automática..."
+          # [LOG] Descarga o crea el perfil de aprovisionamiento en Apple
+          app-store-connect fetch-signing-files "cl.videitos.app" --type IOS_APP_STORE --create
+          
+          # [LOG] Añade el certificado al llavero de la Mac
+          keychain initialize
+          keychain add-certificates
+
       - name: Show environment details
         script: |
           echo "📋 [LOG] Flutter version: $(flutter --version)"
