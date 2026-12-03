@@ -1,6 +1,7 @@
 # ═══════════════════════════════════════════════════════════════════════════
 # CONFIGURACIÓN DE CODEMAGIC PARA VIDEITOS APP
-# Este archivo define los flujos de trabajo para compilar Android e iOS.
+# Este archivo define los flujos de trabajo para compilar Android e iOS,
+# inyectando variables seguras y preparando la firma automática.
 # ═══════════════════════════════════════════════════════════════════════════
 
 workflows:
@@ -11,62 +12,67 @@ workflows:
     name: Android Release Workflow
     max_build_duration: 90
     environment:
-      flutter: 3.24.3
+      flutter: 3.50.0 # [LOG] Sincronizado con tu entorno local
+      groups:
+        - firebase_credentials # [LOG] Importa la variable FIREBASE_OPTIONS_DART
       vars:
         EMAIL_RECIPIENT: "kssarras@gmail.com"
       android_signing:
         - videitos_keystore
 
     scripts:
-      # [LOG] Asegura que la nueva DSL de Android Gradle Plugin no rompa la compilación.
-      - name: Ensure AGP compatibility
+      - name: Show environment details
         script: |
-          if ! grep -q "android.newDsl=false" android/gradle.properties; then
-            echo "android.newDsl=false" >> android/gradle.properties
+          echo "📋 [LOG] Flutter version: $(flutter --version)"
+          echo "📋 [LOG] Java version: $(java -version 2>&1)"
+
+      # [LOG] Inyecta el archivo firebase_options.dart desde la variable segura.
+      - name: Inject Firebase Configuration
+        script: |
+          echo "🔐 [LOG] Recreando lib/firebase_options.dart..."
+          echo "$FIREBASE_OPTIONS_DART" > $CM_BUILD_DIR/lib/firebase_options.dart
+          if [ -f "$CM_BUILD_DIR/lib/firebase_options.dart" ]; then
+            echo "✅ [LOG] Archivo de Firebase creado."
+          else
+            echo "❌ [LOG] Error fatal: No se pudo crear el archivo de Firebase."
+            exit 1
           fi
 
-      # [LOG] Limpia la caché de Gradle para evitar artefactos corruptos.
+      # [LOG] Asegura que la nueva DSL de AGP no rompa la compilación.
+      - name: Ensure AGP compatibility
+        script: |
+          echo "🔧 [LOG] Verificando compatibilidad de AGP..."
+          if ! grep -q "android.newDsl=false" android/gradle.properties; then
+            echo "android.newDsl=false" >> android/gradle.properties
+            echo "✅ [LOG] android.newDsl=false inyectado."
+          else
+            echo "✅ [LOG] android.newDsl=false ya presente."
+          fi
+
+      # [LOG] Limpia la caché de Gradle.
       - name: Clean Gradle cache
         script: |
+          echo "🧹 [LOG] Limpiando caché de Gradle..."
           cd android
           ./gradlew clean
           cd ..
 
-      # [LOG] Descarga las dependencias de Dart/Flutter.
+      # [LOG] Descarga las dependencias.
       - name: Get Flutter packages
-        script: flutter packages pub get
-
-      # [LOG] Parche para el namespace del plugin package_info_plus (Requerido en AGP 8+).
-      - name: Patch package_info_plus namespace
         script: |
-          PLUGIN_DIR=$(find "$HOME/.pub-cache/hosted" -type d -name "package_info_plus-*" | head -n 1)
-          if [ -n "$PLUGIN_DIR" ]; then
-            BUILD_FILE="$PLUGIN_DIR/android/build.gradle"
-            if [ -f "$BUILD_FILE" ]; then
-              if ! grep -q "namespace" "$BUILD_FILE"; then
-                sed -i '/android {/a \    namespace "io.flutter.plugins.packageinfo"' "$BUILD_FILE"
-                echo "Patched $BUILD_FILE"
-              else
-                echo "Namespace already present."
-              fi
-            else
-              echo "build.gradle not found at $BUILD_FILE"
-            fi
-          else
-            echo "package_info_plus plugin directory not found."
-          fi
+          echo "📦 [LOG] Descargando paquetes de Flutter..."
+          flutter packages pub get
 
-      # [LOG] Compila el App Bundle de Producción.
+      # [LOG] Compila el App Bundle.
       - name: Build AAB with Flutter
         script: |
+          echo "🚀 [LOG] Compilando App Bundle de Android..."
           flutter build appbundle --release
 
     artifacts:
-      # [LOG] Guarda el archivo .aab generado para su descarga o despliegue.
       - build/**/outputs/**/*.aab
 
     publishing:
-      # [LOG] Envía un correo con el resultado de la compilación.
       email:
         recipients:
           - kssarras@gmail.com
@@ -79,17 +85,87 @@ workflows:
   # ─────────────────────────────────────────────────────────────────────────
   ios-setup-workflow:
     name: iOS Setup (VNC Access)
-    instance_type: mac_mini_m2 # [LOG] Fuerza a usar una Mac virtual
+    instance_type: mac_mini_m2
     max_build_duration: 60
     environment:
-      flutter: 3.24.3
+      flutter: 3.50.0
+      groups:
+        - firebase_credentials
 
     scripts:
-      # [LOG] Mantiene la máquina encendida durante 1 hora (3600 segundos).
-      # Esto te da tiempo para conectarte por VNC y abrir Xcode.
+      # [LOG] Inyecta Firebase para que el proyecto abra sin errores en Xcode.
+      - name: Inject Firebase Configuration
+        script: |
+          echo "🔐 [LOG] Inyectando firebase_options.dart para Xcode..."
+          echo "$FIREBASE_OPTIONS_DART" > $CM_BUILD_DIR/lib/firebase_options.dart
+
+      # [LOG] Mantiene la máquina viva durante 1 hora.
       - name: Keep machine alive for VNC
         script: |
-          echo "✅ Máquina Mac encendida."
+          echo "✅ [LOG] Máquina Mac encendida."
           echo "Tienes 1 hora para conectarte por VNC y abrir Xcode."
-          echo "No cierres esta ventana hasta terminar."
           sleep 3600
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # 3. IOS RELEASE WORKFLOW (COMPILACIÓN Y TESTFLIGHT)
+  # ─────────────────────────────────────────────────────────────────────────
+  ios-release-workflow:
+    name: iOS Release (TestFlight)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    integrations:
+      # ⚠️ CRÍTICO: Este nombre debe coincidir EXACTAMENTE con el nombre
+      # que le diste a tu integración de App Store Connect en Codemagic.
+      app_store_connect: AppStoreConnect
+    environment:
+      flutter: 3.50.0
+      groups:
+        - firebase_credentials
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: cl.videitos.app
+
+    scripts:
+      - name: Show environment details
+        script: |
+          echo "📋 [LOG] Flutter version: $(flutter --version)"
+          echo "📋 [LOG] CocoaPods version: $(pod --version)"
+
+      # [LOG] Inyecta Firebase antes de compilar.
+      - name: Inject Firebase Configuration
+        script: |
+          echo "🔐 [LOG] Inyectando firebase_options.dart..."
+          echo "$FIREBASE_OPTIONS_DART" > $CM_BUILD_DIR/lib/firebase_options.dart
+          if [ -f "$CM_BUILD_DIR/lib/firebase_options.dart" ]; then
+            echo "✅ [LOG] Archivo de Firebase creado."
+          else
+            echo "❌ [LOG] Error fatal: No se pudo crear el archivo de Firebase."
+            exit 1
+          fi
+
+      # [LOG] Descarga las dependencias de Dart.
+      - name: Get Flutter packages
+        script: |
+          echo "📦 [LOG] Descargando paquetes de Flutter..."
+          flutter packages pub get
+
+      # [LOG] Instala los Pods de iOS (CocoaPods).
+      - name: Install CocoaPods dependencies
+        script: |
+          echo "🍫 [LOG] Instalando dependencias de CocoaPods..."
+          cd ios && pod install
+
+      # [LOG] Compila la app de iOS y genera el archivo IPA.
+      - name: Build iOS IPA
+        script: |
+          echo "🚀 [LOG] Compilando iOS IPA..."
+          flutter build ipa --release
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+
+    publishing:
+      # [LOG] Sube automáticamente a TestFlight.
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
