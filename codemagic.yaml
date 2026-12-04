@@ -1,32 +1,25 @@
 # ═══════════════════════════════════════════════════════════════════════════
 # CONFIGURACIÓN DE CODEMAGIC PARA VIDEITOS APP
-# Este archivo define los flujos de trabajo para compilar Android e iOS,
-# inyectando variables seguras, logs detallados y firma automática.
 # ═══════════════════════════════════════════════════════════════════════════
 
 workflows:
-  # ─────────────────────────────────────────────────────────────────────────
   # 1. ANDROID RELEASE WORKFLOW
-  # ─────────────────────────────────────────────────────────────────────────
   android-release-workflow:
     name: Android Release Workflow
     max_build_duration: 90
     environment:
-      flutter: 3.50.0 # [LOG] Sincronizado con tu entorno local
+      flutter: 3.50.0
       groups:
-        - firebase_credentials # [LOG] Importa la variable FIREBASE_OPTIONS_DART
+        - firebase_credentials
       vars:
         EMAIL_RECIPIENT: "kssarras@gmail.com"
       android_signing:
         - videitos_keystore
-
     scripts:
       - name: Show environment details
         script: |
           echo "📋 [LOG] Flutter version: $(flutter --version)"
           echo "📋 [LOG] Java version: $(java -version 2>&1)"
-
-      # [LOG] Inyecta el archivo firebase_options.dart desde la variable segura.
       - name: Inject Firebase Configuration
         script: |
           echo "🔐 [LOG] Recreando lib/firebase_options.dart..."
@@ -37,8 +30,6 @@ workflows:
             echo "❌ [LOG] Error fatal: No se pudo crear el archivo de Firebase."
             exit 1
           fi
-
-      # [LOG] Asegura que la nueva DSL de AGP no rompa la compilación.
       - name: Ensure AGP compatibility
         script: |
           echo "🔧 [LOG] Verificando compatibilidad de AGP..."
@@ -48,30 +39,20 @@ workflows:
           else
             echo "✅ [LOG] android.newDsl=false ya presente."
           fi
-
-      # [LOG] Limpia la caché de Gradle.
       - name: Clean Gradle cache
         script: |
           echo "🧹 [LOG] Limpiando caché de Gradle..."
-          cd android
-          ./gradlew clean
-          cd ..
-
-      # [LOG] Descarga las dependencias.
+          cd android && ./gradlew clean && cd ..
       - name: Get Flutter packages
         script: |
           echo "📦 [LOG] Descargando paquetes de Flutter..."
           flutter packages pub get
-
-      # [LOG] Compila el App Bundle.
       - name: Build AAB with Flutter
         script: |
           echo "🚀 [LOG] Compilando App Bundle de Android..."
           flutter build appbundle --release
-
     artifacts:
       - build/**/outputs/**/*.aab
-
     publishing:
       email:
         recipients:
@@ -80,9 +61,7 @@ workflows:
           success: true
           failure: true
 
-  # ─────────────────────────────────────────────────────────────────────────
-  # 2. IOS SETUP WORKFLOW (ACCESO VNC Y XCODE)
-  # ─────────────────────────────────────────────────────────────────────────
+  # 2. IOS SETUP WORKFLOW (VNC)
   ios-setup-workflow:
     name: iOS Setup (VNC Access)
     instance_type: mac_mini_m2
@@ -91,57 +70,54 @@ workflows:
       flutter: 3.50.0
       groups:
         - firebase_credentials
-
     scripts:
-      # [LOG] Inyecta Firebase para que el proyecto abra sin errores en Xcode.
       - name: Inject Firebase Configuration
         script: |
           echo "🔐 [LOG] Inyectando firebase_options.dart para Xcode..."
           echo "$FIREBASE_OPTIONS_DART" > $CM_BUILD_DIR/lib/firebase_options.dart
-
-      # [LOG] Mantiene la máquina viva durante 1 hora.
       - name: Keep machine alive for VNC
         script: |
-          echo "✅ [LOG] Máquina Mac encendida."
-          echo "Tienes 1 hora para conectarte por VNC y abrir Xcode."
+          echo "✅ [LOG] Máquina Mac encendida. Tienes 1 hora para VNC."
           sleep 3600
 
-  # ─────────────────────────────────────────────────────────────────────────
-  # 3. IOS RELEASE WORKFLOW (COMPILACIÓN Y TESTFLIGHT)
-  # ─────────────────────────────────────────────────────────────────────────
+  # 3. IOS RELEASE WORKFLOW (FIRMA AUTOMÁTICA Y TESTFLIGHT)
   ios-release-workflow:
     name: iOS Release (TestFlight)
     instance_type: mac_mini_m2
     max_build_duration: 120
     integrations:
-      # [LOG] CORREGIDO: Nombre exacto de la integración en Codemagic
+      # [LOG] Nombre exacto de tu integración en Codemagic
       app_store_connect: Codemagic-v2
     environment:
       flutter: 3.50.0
       groups:
         - firebase_credentials
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: cl.videitos.app
-
+      # ⛔ ELIMINADO ios_signing. La firma es automática.
     scripts:
-      # [LOG] CRÍTICO: Script para generar el perfil y certificado automáticamente
-      - name: Set up code signing settings on Xcode project
+      # [LOG] PASO 1: Obtener (o crear) el perfil de aprovisionamiento
+      - name: Fetch signing files
         script: |
-          echo "🚀 [LOG] Iniciando configuración de firma automática..."
-          # [LOG] Descarga o crea el perfil de aprovisionamiento en Apple
-          app-store-connect fetch-signing-files "cl.videitos.app" --type IOS_APP_STORE --create
-          
-          # [LOG] Añade el certificado al llavero de la Mac
+          echo "📜 [LOG] Obteniendo perfil de aprovisionamiento para cl.videitos.app..."
+          app-store-connect fetch-signing-files "cl.videitos.app" \
+            --type IOS_APP_STORE \
+            --create
+
+      # [LOG] PASO 2: Inicializar el llavero e instalar los certificados
+      - name: Set up keychain and certificates
+        script: |
+          echo "🔐 [LOG] Inicializando llavero e instalando certificados..."
           keychain initialize
           keychain add-certificates
 
-      - name: Show environment details
+      # [LOG] PASO 3: Aplicar los perfiles al proyecto Xcode
+      - name: Use Xcode profiles
         script: |
-          echo "📋 [LOG] Flutter version: $(flutter --version)"
-          echo "📋 [LOG] CocoaPods version: $(pod --version)"
+          echo "⚙️ [LOG] Aplicando perfiles de aprovisionamiento al proyecto Xcode..."
+          xcode-project use-profiles \
+            --project ios/Runner.xcodeproj \
+            --archive-method app-store
 
-      # [LOG] Inyecta Firebase antes de compilar.
+      # [LOG] Inyectar Firebase
       - name: Inject Firebase Configuration
         script: |
           echo "🔐 [LOG] Inyectando firebase_options.dart..."
@@ -153,29 +129,17 @@ workflows:
             exit 1
           fi
 
-      # [LOG] Descarga las dependencias de Dart.
+      # [LOG] Dependencias y compilación
       - name: Get Flutter packages
-        script: |
-          echo "📦 [LOG] Descargando paquetes de Flutter..."
-          flutter packages pub get
-
-      # [LOG] Instala los Pods de iOS (CocoaPods).
+        script: flutter packages pub get
       - name: Install CocoaPods dependencies
         script: |
-          echo "🍫 [LOG] Instalando dependencias de CocoaPods..."
           cd ios && pod install
-
-      # [LOG] Compila la app de iOS y genera el archivo IPA.
       - name: Build iOS IPA
-        script: |
-          echo "🚀 [LOG] Compilando iOS IPA..."
-          flutter build ipa --release
-
+        script: flutter build ipa --release
     artifacts:
       - build/ios/ipa/*.ipa
-
     publishing:
-      # [LOG] Sube automáticamente a TestFlight.
       app_store_connect:
         auth: integration
         submit_to_testflight: true
