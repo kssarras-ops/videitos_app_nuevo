@@ -1,14 +1,78 @@
+# ==============================================================================
+# 🛡️ [LOG][GITIGNORE - ANDROID / FLUTTER / FIRMA / CI-CD]
+# Proyecto: Videitos App (cl.videitos.app)
+# Propósito: Evitar versionar binarios generados, caches de Gradle/Kotlin/NDK,
+# rutas locales de máquina y credenciales sensibles (keystores, key.properties,
+# claves privadas y configuraciones locales de entorno).
+#
+# Diagnóstico rápido desde consola:
+#   git status --ignored
+#   git ls-files | Select-String -Pattern "key\.properties|\.jks|\.keystore"
+# ==============================================================================
+
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG][01 - GRADLE WRAPPER Y CACHES LOCALES]
+# ──────────────────────────────────────────────────────────────────────────────
 gradle-wrapper.jar
 /.gradle
 /captures/
 /gradlew
 /gradlew.bat
 /local.properties
+
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG][02 - CÓDIGO GENERADO Y ARTEFACTOS NATIVOS / NDK / CMAKE / KOTLIN]
+# ──────────────────────────────────────────────────────────────────────────────
 GeneratedPluginRegistrant.java
 .cxx/
+**/build/
+**/.kotlin/
+**/*.dex
+**/*.apk
+**/*.aab
+**/*.ap_
+**/*.aar
+**/*.so
+**/*.hprof
 
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG][03 - IDEs (ANDROID STUDIO / INTELLIJ / VS CODE)]
+# ──────────────────────────────────────────────────────────────────────────────
+.idea/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG][04 - FIRMA ANDROID Y CREDENCIALES CRÍTICAS]
 # Remember to never publicly share your keystore.
 # See https://flutter.dev/to/reference-keystore
+# ──────────────────────────────────────────────────────────────────────────────
 key.properties
+android/key.properties
+**/key.properties
 **/*.keystore
 **/*.jks
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pepk
+
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG][05 - SECRETOS LOCALES Y ARCHIVOS DE ENTORNO / FIREBASE]
+# Revisa si en tu flujo local/Codemagic prefieres ignorar estos archivos y
+# inyectarlos de forma segura fuera del repositorio.
+# ──────────────────────────────────────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+google-services.json
+**/google-services.json
+GoogleService-Info.plist
+**/GoogleService-Info.plist
+firebase.json
+# [LOG] Claves privadas generadas para iOS (NUNCA subir a GitHub)
+ios_distribution_private_key
+ios_distribution_private_key.pub

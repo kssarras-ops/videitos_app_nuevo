@@ -4,62 +4,35 @@
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart'; // Para capturar errores de plataforma
-import 'package:flutter_custom_tabs/flutter_custom_tabs.dart'; // Para OAuth
+import 'package:flutter/material.dart';
+import 'package:flutter_custom_tabs/flutter_custom_tabs.dart';
 import 'package:pocketbase/pocketbase.dart';
 
 import '../services/api_service.dart';
 
 /// ═══════════════════════════════════════════════════════════════════════════
 /// AUTH PROVIDER — Videitos App
+/// Centraliza estado de autenticación, sesión PocketBase, flujo OAuth2
+/// (Google / extensible a Apple), recuperación de clave y trazabilidad de logs.
 /// ═══════════════════════════════════════════════════════════════════════════
-///
-/// Proveedor reactivo de autenticación, basado en `ChangeNotifier` + `provider`.
-///
-/// Características:
-///  - Escucha cambios del `AuthStore` de PocketBase y notifica a los widgets.
-///  - Manejo de estado de carga tipado (`isLoading`).
-///  - Login, registro, logout y recuperación de contraseña.
-///  - Inicio de sesión con Google (OAuth2 vía flutter_custom_tabs).
-///  - Verificación de sesión al iniciar la app (authRefresh).
-///  - Manejo robusto de errores (credenciales, red, servidor, OAuth).
-///  - Cancelación limpia de subscripciones en `dispose()`.
-///
-/// Autor: Equipo de Ingeniería Videitos
-/// Última actualización: 2026-11-14
-/// ═══════════════════════════════════════════════════════════════════════════
-
 class AuthProvider with ChangeNotifier {
-  // ─────────────────────────────────────────────────────────────────────────
-  // ESTADO INTERNO
-  // ─────────────────────────────────────────────────────────────────────────
-
   bool _isLoading = false;
   String? _lastError;
   StreamSubscription<AuthStoreEvent>? _authSubscription;
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // CONSTRUCTOR
-  // ─────────────────────────────────────────────────────────────────────────
+  static const Color _brandToolbarColor = Color(0xFF1A1A2E);
+  static const Color _safariControlTint = Color(0xFFFFFFFF);
 
   AuthProvider() {
     _log('constructor', 'Inicializando AuthProvider...');
     _initAuthListener();
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // GETTERS PÚBLICOS
-  // ─────────────────────────────────────────────────────────────────────────
-
   bool get isLoading => _isLoading;
   bool get isAuthenticated => ApiService.instance.isLoggedIn;
   RecordModel? get currentUser => ApiService.instance.currentUser;
   String? get lastError => _lastError;
   bool get isServerConfigured => ApiService.instance.isInitialized;
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // LOGS (solo en modo debug)
-  // ─────────────────────────────────────────────────────────────────────────
 
   void _log(String tag, String message) {
     if (kDebugMode) debugPrint('🔐 [AuthProvider][$tag] $message');
@@ -81,241 +54,283 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // LISTENER DEL AUTH STORE
-  // ─────────────────────────────────────────────────────────────────────────
-
   void _initAuthListener() {
+    _log('_initAuthListener', 'Verificando estado de ApiService...');
     try {
       if (!ApiService.instance.isInitialized) {
-        _logWarning('_initAuthListener',
-            'ApiService no inicializado. Se registrará luego.');
+        _logWarning(
+            '_initAuthListener', 'ApiService aún no está inicializado.');
         return;
       }
 
+      _authSubscription?.cancel();
       _authSubscription =
           ApiService.instance.pb.authStore.onChange.listen((event) {
         final bool isAuth = event.token.isNotEmpty;
-        _log('authStore', 'Cambio de estado. Autenticado: $isAuth');
+        _log(
+          'authStore',
+          'Evento AuthStore recibido — autenticado: $isAuth, tieneModelo: ${event.model != null}',
+        );
         notifyListeners();
       });
 
-      _logSuccess('_initAuthListener', 'Listener del AuthStore activo.');
+      _logSuccess(
+          '_initAuthListener', 'Listener de authStore suscrito correctamente.');
     } catch (e, st) {
-      _logError('_initAuthListener', 'Fallo al registrar listener.', e, st);
+      _logError('_initAuthListener',
+          'Fallo al registrar listener de authStore.', e, st);
     }
   }
 
   void attachAuthListener() {
     if (_authSubscription != null) {
-      _log('attachAuthListener', 'El listener ya estaba activo.');
+      _log('attachAuthListener',
+          'Listener ya activo; no se duplica suscripción.');
       return;
     }
+    _log('attachAuthListener',
+        'Adjuntando listener de autenticación bajo demanda...');
     _initAuthListener();
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // ACCIONES DE AUTENTICACIÓN (Email/Password)
-  // ─────────────────────────────────────────────────────────────────────────
-
   Future<void> login(String email, String password) async {
     if (_isLoading) {
-      _logWarning('login', 'Operación en curso. Ignorando.');
+      _log(
+          'login', 'Ignorado: ya hay una operación de autenticación en curso.');
       return;
     }
-    _setLoading(true);
-    _clearError();
+
+    _log('login', 'Iniciando sesión con email: $email');
+    _beginOperation();
 
     try {
-      _log('login', 'Intentando login con: $email');
       await ApiService.instance.login(email, password);
-      _logSuccess('login', 'Login exitoso para $email.');
+      _logSuccess('login', 'Autenticación exitosa para: $email');
     } on ClientException catch (e) {
-      final msg = 'Credenciales inválidas o servidor inaccesible.';
+      const msg = 'Credenciales inválidas o servidor inaccesible.';
       _lastError = msg;
-      _logError('login', '$msg → $e', e);
+      _logError('login', '$msg (status=${e.statusCode})', e);
       rethrow;
     } catch (e, st) {
-      final msg = 'Error inesperado durante login.';
+      const msg = 'Error inesperado durante el inicio de sesión.';
       _lastError = msg;
       _logError('login', msg, e, st);
       rethrow;
     } finally {
-      _setLoading(false);
+      _endOperation();
+      _log('login', 'Finalizado ciclo de login.');
     }
   }
 
-  Future<void> register(String email, String password,
-      {String? username}) async {
+  Future<void> register(
+    String email,
+    String password, {
+    String? username,
+  }) async {
     if (_isLoading) {
-      _logWarning('register', 'Operación en curso. Ignorando.');
+      _log('register', 'Ignorado: ya hay una operación en curso.');
       return;
     }
-    _setLoading(true);
-    _clearError();
+
+    final effectiveUsername = (username == null || username.trim().isEmpty)
+        ? email.split('@').first
+        : username.trim();
+
+    _log('register',
+        'Iniciando registro — email: $email, username: $effectiveUsername');
+    _beginOperation();
 
     try {
-      final effectiveUsername = (username == null || username.trim().isEmpty)
-          ? email.split('@').first
-          : username.trim();
-
-      _log('register', 'Registrando: $email (username: $effectiveUsername)');
       await ApiService.instance.register(
         email: email,
         password: password,
         passwordConfirm: password,
         name: effectiveUsername,
       );
-      _logSuccess('register', 'Usuario registrado y logueado automáticamente.');
+      _logSuccess('register', 'Cuenta creada y sesión iniciada para: $email');
     } on ClientException catch (e) {
-      final msg = 'El correo ya está en uso o los datos son inválidos.';
+      const msg = 'El correo ya está en uso o los datos son inválidos.';
       _lastError = msg;
-      _logError('register', '$msg → $e', e);
+      _logError('register', '$msg (status=${e.statusCode})', e);
       rethrow;
     } catch (e, st) {
-      final msg = 'Error inesperado durante el registro.';
+      const msg = 'Error inesperado durante el registro.';
       _lastError = msg;
       _logError('register', msg, e, st);
       rethrow;
     } finally {
-      _setLoading(false);
+      _endOperation();
+      _log('register', 'Finalizado ciclo de registro.');
     }
   }
 
   void logout() {
-    _log('logout', 'Cerrando sesión.');
-    ApiService.instance.logout();
-    _clearError();
-    _logSuccess('logout', 'Sesión cerrada.');
+    _log('logout', 'Solicitando cierre de sesión...');
+    try {
+      ApiService.instance.logout();
+      _lastError = null;
+      _logSuccess('logout', 'Sesión cerrada y estado de error limpiado.');
+      notifyListeners();
+    } catch (e, st) {
+      _logError('logout', 'Error al cerrar sesión.', e, st);
+    }
   }
 
   // ─────────────────────────────────────────────────────────────────────────
-  // OAUTH2: LOGIN CON GOOGLE (Y PREPARACIÓN PARA APPLE)
+  // OAUTH2: FLUJO COMPARTIDO (GOOGLE / EXTENSIBLE A APPLE)
   // ─────────────────────────────────────────────────────────────────────────
+  Future<void> _launchOAuthTab(String providerName, Uri authUri) async {
+    _log('_launchOAuthTab',
+        '[$providerName] Preparando pestaña segura para URI: $authUri');
 
-  /// Inicia sesión con Google OAuth2 usando el flujo All-in-one de PocketBase.
-  Future<void> loginWithGoogle() async {
+    if (!authUri.hasScheme) {
+      _logError('_launchOAuthTab',
+          '[$providerName] URI OAuth sin esquema válido: $authUri');
+      throw FormatException('URI OAuth inválida para $providerName: $authUri');
+    }
+
+    await launchUrl(
+      authUri,
+      customTabsOptions: CustomTabsOptions(
+        colorSchemes: CustomTabsColorSchemes.defaults(
+          toolbarColor: _brandToolbarColor,
+        ),
+        shareState: CustomTabsShareState.on,
+        urlBarHidingEnabled: true,
+        showTitle: true,
+      ),
+      safariVCOptions: const SafariViewControllerOptions(
+        preferredBarTintColor: _brandToolbarColor,
+        preferredControlTintColor: _safariControlTint,
+        barCollapsingEnabled: true,
+      ),
+    );
+
+    _logSuccess('_launchOAuthTab',
+        '[$providerName] Pestaña segura lanzada correctamente.');
+  }
+
+  Future<void> _authenticateWithProvider(String providerName) async {
     if (_isLoading) {
-      _logWarning('loginWithGoogle', 'Operación en curso. Ignorando.');
+      _log('_authenticateWithProvider',
+          '[$providerName] Ignorado: operación en curso.');
       return;
     }
-    _setLoading(true);
-    _clearError();
+
+    _log('_authenticateWithProvider',
+        'Iniciando flujo OAuth2 con proveedor: $providerName');
+    _beginOperation();
 
     try {
-      _log('loginWithGoogle', 'Iniciando flujo OAuth2...');
+      if (!ApiService.instance.isInitialized) {
+        throw StateError('ApiService no está inicializado para OAuth2.');
+      }
 
-      // [LOG] PocketBase maneja internamente el intercambio de tokens y la
-      // actualización del AuthStore. Solo necesitamos abrir la URL.
       await ApiService.instance.pb.collection('users').authWithOAuth2(
-        'google',
+        providerName,
         (url) async {
-          _log('loginWithGoogle',
-              'Abriendo URL de autorización en Custom Tab...');
-
-          // [LOG] Abre la pestaña segura (Custom Tabs en Android / Safari en iOS)
-          await launchUrl(
-            Uri.parse(url),
-            customTabsOptions: CustomTabsOptions(
-              colorSchemes: CustomTabsColorSchemes.defaults(
-                toolbarColor: const Color(0xFF1A1A2E),
-              ),
-              shareState: CustomTabsShareState.on,
-              urlBarHidingEnabled: true,
-              showTitle: true,
-            ),
-            safariVCOptions: const SafariViewControllerOptions(
-              preferredBarTintColor: Color(0xFF1A1A2E),
-              preferredControlTintColor: Colors.white,
-              barCollapsingEnabled: true,
-            ),
-          );
+          _log('_authenticateWithProvider',
+              '[$providerName] Callback URI recibido desde PocketBase: $url');
+          await _launchOAuthTab(providerName, url);
         },
       );
 
-      _logSuccess('loginWithGoogle', 'Login con Google exitoso.');
+      _logSuccess('_authenticateWithProvider',
+          'Login OAuth2 con $providerName completado.');
     } catch (e, st) {
-      // [LOG] Captura errores de plataforma (ej. si el usuario cancela o cierra la pestaña)
-      final msg = 'Error al iniciar sesión con Google. Intenta de nuevo.';
+      final msg =
+          'Error al iniciar sesión con $providerName. Intenta de nuevo.';
       _lastError = msg;
-      _logError('loginWithGoogle', msg, e, st);
+      _logError('_authenticateWithProvider', '[$providerName] $msg', e, st);
       rethrow;
     } finally {
-      _setLoading(false);
+      _endOperation();
+      _log('_authenticateWithProvider',
+          '[$providerName] Finalizado flujo OAuth2.');
     }
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // RECUPERACIÓN DE CONTRASEÑA
-  // ─────────────────────────────────────────────────────────────────────────
+  Future<void> loginWithGoogle() => _authenticateWithProvider('google');
+
+  /// Preparado para activar cuando el proveedor `apple` esté habilitado en PocketBase.
+  Future<void> loginWithApple() => _authenticateWithProvider('apple');
 
   Future<bool> requestPasswordReset(String email) async {
     if (_isLoading) {
-      _logWarning('requestPasswordReset', 'Operación en curso. Ignorando.');
+      _log('requestPasswordReset', 'Ignorado: ya hay una operación en curso.');
       return false;
     }
-    _setLoading(true);
-    _clearError();
+
+    _log('requestPasswordReset',
+        'Solicitando restablecimiento de contraseña para: $email');
+    _beginOperation();
 
     try {
-      _log('requestPasswordReset', 'Solicitando reset para: $email');
       final ok = await ApiService.instance.requestPasswordReset(email);
-
       if (ok) {
-        _logSuccess('requestPasswordReset', 'Email de recuperación enviado.');
+        _logSuccess('requestPasswordReset',
+            'Correo de restablecimiento enviado a: $email');
       } else {
-        _logWarning('requestPasswordReset', 'PocketBase rechazó la solicitud.');
+        _logWarning('requestPasswordReset',
+            'El servidor indicó que no se envió correo a: $email');
       }
       return ok;
     } catch (e, st) {
-      final msg = 'Error al enviar el email de recuperación.';
+      const msg = 'Error al enviar el email de recuperación.';
       _lastError = msg;
       _logError('requestPasswordReset', msg, e, st);
       return false;
     } finally {
-      _setLoading(false);
+      _endOperation();
+      _log('requestPasswordReset', 'Finalizada solicitud de recuperación.');
     }
   }
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // VERIFICACIÓN DE SESIÓN
-  // ─────────────────────────────────────────────────────────────────────────
 
   Future<void> checkAuthStatus() async {
     if (!ApiService.instance.isLoggedIn) {
-      _log('checkAuthStatus', 'No hay sesión guardada. Nada que verificar.');
+      _log('checkAuthStatus',
+          'No hay sesión activa; no se requiere validación remota.');
       return;
     }
 
-    _setLoading(true);
+    _log('checkAuthStatus', 'Validando sesión activa con el backend...');
+    _beginOperation();
+
     try {
-      _log('checkAuthStatus', 'Verificando sesión en el servidor...');
       final valid = await ApiService.instance.isSessionValid();
       if (!valid) {
-        _logWarning('checkAuthStatus', 'Sesión inválida. Cerrando.');
+        _logWarning('checkAuthStatus',
+            'Sesión inválida o expirada. Cerrando sesión local...');
         ApiService.instance.logout();
-        _clearError();
+        _lastError = null;
       } else {
-        _logSuccess(
-            'checkAuthStatus', 'Sesión válida para ${currentUser?.id}.');
+        _logSuccess('checkAuthStatus', 'Sesión válida y activa.');
       }
     } catch (e, st) {
-      _logError('checkAuthStatus', 'Error al verificar sesión.', e, st);
+      _logError('checkAuthStatus',
+          'Error validando sesión; limpiando sesión local.', e, st);
       ApiService.instance.logout();
-      _clearError();
+      _lastError = null;
     } finally {
-      _setLoading(false);
+      _endOperation();
+      _log('checkAuthStatus',
+          'Verificación de estado de autenticación finalizada.');
     }
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // UTILIDADES
-  // ─────────────────────────────────────────────────────────────────────────
+  void _beginOperation() {
+    _lastError = null;
+    if (!_isLoading) {
+      _isLoading = true;
+      notifyListeners();
+    }
+  }
 
-  void _setLoading(bool value) {
-    if (_isLoading == value) return;
-    _isLoading = value;
-    notifyListeners();
+  void _endOperation() {
+    if (_isLoading) {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 
   void _clearError() {
@@ -324,18 +339,18 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  void clearError() => _clearError();
-
-  // ─────────────────────────────────────────────────────────────────────────
-  // DISPOSE
-  // ─────────────────────────────────────────────────────────────────────────
+  void clearError() {
+    _log('clearError', 'Limpiando último error manualmente.');
+    _clearError();
+  }
 
   @override
   void dispose() {
-    _log('dispose', 'Liberando AuthProvider...');
+    _log('dispose',
+        'Cancelando suscripción de AuthStore y liberando AuthProvider...');
     _authSubscription?.cancel();
     _authSubscription = null;
     super.dispose();
-    _logSuccess('dispose', 'AuthProvider liberado.');
+    _log('dispose', 'AuthProvider liberado correctamente.');
   }
 }

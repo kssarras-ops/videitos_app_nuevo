@@ -1,109 +1,68 @@
-// =============================================================================
-// 📦 GRADLE BUILD SCRIPT - VIDEITOS APP (NIVEL SUPERIOR / KOTLIN DSL)
-// =============================================================================
-// Configuración global de repositorios, dependencias de construcción y
-// POLÍTICA DE COMPILACIÓN UNIFICADA (Java 17 + Kotlin 17) para todos los módulos.
+// android/build.gradle.kts
+// Configuración raíz de Gradle (Kotlin DSL) para VideitosApp.
+// Optimizado para Gradle 9.5.0, AGP 9.3.1 (Built-in Kotlin) y Flutter SDK,
+// sin bloque plugins duplicado (dev.flutter.flutter-plugin-loader vive en settings.gradle.kts).
 
-import org.gradle.api.tasks.Delete
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+val rootStartNanos = System.nanoTime()
+println("========================================================================")
+println("🏗️ [ROOT][Paso 0/3] Evaluando android/build.gradle.kts")
+println("   • rootProject  : ${rootProject.name}")
+println("   • projectDir   : ${projectDir.absolutePath}")
+println("   • Gradle       : ${gradle.gradleVersion}")
+println("========================================================================")
 
-// ─── LOGS DE INICIO DE EVALUACIÓN ──────────────────────────────────────────
-logger.lifecycle("================================================================")
-logger.lifecycle("🔧 [Gradle Root] Iniciando evaluación del build.gradle.kts raíz")
-logger.lifecycle("================================================================")
-
-// ─── 1. DEPENDENCIAS DE CONSTRUCCIÓN (BUILDSCRIPT) ────────────────────────
-buildscript {
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
-    dependencies {
-        // Android Gradle Plugin (AGP) - Estable y moderno
-        classpath("com.android.tools.build:gradle:8.11.1")
-        
-        // Kotlin Gradle Plugin - Debe coincidir con settings.gradle.kts (2.4.0)
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.0")
-        
-        logger.lifecycle("🚀 [Buildscript] Classpath cargado: AGP 8.11.1 + Kotlin 2.4.0.")
-    }
-}
-
-// ─── 2. REPOSITORIOS Y CONFIGURACIÓN GLOBAL PARA SUBPROYECTOS ──────────────
+// [Paso 1/3] Repositorios compartidos para todos los subproyectos (incluyendo plugins de pub)
+println("🌐 [ROOT][Paso 1/3] Configurando repositorios 'allprojects' (google, mavenCentral)...")
 allprojects {
     repositories {
         google()
         mavenCentral()
-        maven("https://storage.googleapis.com/download.flutter.io")
-    }
-
-    // Codificación UTF-8 universal para evitar errores de compilación Java
-    tasks.withType<JavaCompile>().configureEach {
-        options.encoding = "UTF-8"
     }
 }
+println("✅ [ROOT][Paso 1/3] Repositorios 'allprojects' configurados.")
 
-// ─── 3. POLÍTICA DE COMPILACIÓN UNIFICADA (CRÍTICO) ────────────────────────
-// Forzamos a TODOS los subproyectos Android (incluyendo plugins de terceros
-// como 'video_compress') a usar Java 17 y Kotlin JVM 17.
-val newBuildDir: Directory = rootProject.layout.buildDirectory.dir("../../build").get()
+// [Paso 2/3] Reubicación limpia del directorio build de Flutter
+println("📁 [ROOT][Paso 2/3] Configurando directorio de salida raíz hacia '../build'...")
+val newBuildDir = rootProject.layout.buildDirectory.dir("../../build").get()
 rootProject.layout.buildDirectory.value(newBuildDir)
+println("✅ [ROOT][Paso 2/3] Nuevo buildDirectory raíz: ${newBuildDir.asFile.absolutePath}")
+
+// [Paso 3/3] Trazabilidad de subproyectos y respaldo de compileSdk para plugins sin declarar
+println("🧩 [ROOT][Paso 3/3] Registrando hooks de diagnóstico y respaldo para subproyectos...")
+
+val fallbackCompileSdk = System.getProperty("flutter.compileSdkVersion")?.toIntOrNull() ?: 36
 
 subprojects {
-    val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
-    project.layout.buildDirectory.value(newSubprojectBuildDir)
+    val subBuildDir = newBuildDir.dir(project.name)
+    project.layout.buildDirectory.value(subBuildDir)
 
-    // afterEvaluate se ejecuta después de que el plugin de Android haya sido
-    // aplicado al subproyecto, permitiéndonos sobrescribir sus valores por defecto.
+    beforeEvaluate {
+        println("🔍 [SUBPROJECT][beforeEvaluate] '${project.name}' (${project.buildFile.name}) -> buildDir=${project.layout.buildDirectory.get().asFile.absolutePath}")
+    }
+
     afterEvaluate {
-        // Verificamos si el subproyecto es una aplicación o librería Android.
-        if (plugins.hasPlugin("com.android.application") || plugins.hasPlugin("com.android.library")) {
-            
-            // 3.1. Forzar Java 17 en las tareas de compilación de Java (javac)
-            extensions.findByType<com.android.build.gradle.BaseExtension>()?.apply {
-                compileOptions {
-                    sourceCompatibility = JavaVersion.VERSION_17
-                    targetCompatibility = JavaVersion.VERSION_17
+        val androidExt = project.extensions.findByName("android")
+        if (androidExt != null && project.name != "app") {
+            try {
+                val getCompileSdkMethod = androidExt.javaClass.methods.firstOrNull {
+                    it.name == "getCompileSdk" && it.parameterCount == 0
                 }
-                
-                // Parche de compatibilidad para librerías antiguas (se mantiene)
-                if (buildToolsVersion == "25.0.2") {
-                    buildToolsVersion = "35.0.0"
-                    logger.lifecycle("✅ [PARCHE] buildToolsVersion actualizado en ${project.name} a 35.0.0")
+                val currentCompileSdk = getCompileSdkMethod?.invoke(androidExt) as? Int
+                if (currentCompileSdk == null) {
+                    val setCompileSdkMethod = androidExt.javaClass.methods.firstOrNull {
+                        it.name == "setCompileSdk" && it.parameterCount == 1
+                    }
+                    setCompileSdkMethod?.invoke(androidExt, fallbackCompileSdk)
+                    println("🛠️ [SUBPROJECT][compileSdk] '${project.name}' no tenía compileSdk; aplicado fallback=$fallbackCompileSdk.")
+                } else {
+                    println("ℹ️ [SUBPROJECT][compileSdk] '${project.name}' ya declara compileSdk=$currentCompileSdk.")
                 }
+            } catch (ex: Exception) {
+                println("⚠️ [SUBPROJECT][compileSdk] No se pudo inspeccionar/ajustar compileSdk en '${project.name}': ${ex.message}")
             }
-
-            // 3.2. Forzar Kotlin JVM 17 en las tareas de compilación de Kotlin (kotlinc)
-            // Usamos la sintaxis moderna 'compilerOptions' para evitar la deprecación.
-            tasks.withType<KotlinCompile>().configureEach {
-                compilerOptions {
-                    jvmTarget.set(JvmTarget.JVM_17)
-                }
-            }
-            
-            logger.lifecycle("✅ [JVM] ${project.name} configurado a Java 17 / Kotlin 17.")
-        }
-
-        // Desactivación segura de validación estricta de AAR Metadata (se mantiene)
-        tasks.findByName("checkReleaseAarMetadata")?.let {
-            (it as? com.android.build.gradle.internal.tasks.CheckAarMetadataTask)?.enabled = false
         }
     }
 }
 
-// ─── 4. DEPENDENCIA DE EVALUACIÓN Y LIMPIEZA ──────────────────────────────
-// Asegura que el módulo ':app' se evalúe antes que el resto (orden de compilación)
-subprojects {
-    project.evaluationDependsOn(":app")
-}
-
-tasks.register<Delete>("clean") {
-    delete(rootProject.layout.buildDirectory)
-    logger.lifecycle("🧹 [Clean] Directorio de compilación raíz limpiado exitosamente.")
-}
-
-logger.lifecycle("================================================================")
-logger.lifecycle("✅ [Gradle Root] build.gradle.kts raíz evaluado sin errores.")
-logger.lifecycle("================================================================")
+val rootElapsedMs = (System.nanoTime() - rootStartNanos) / 1_000_000.0
+println("🏁 [ROOT][Fin] android/build.gradle.kts evaluado en ${"%.2f".format(rootElapsedMs)} ms.")

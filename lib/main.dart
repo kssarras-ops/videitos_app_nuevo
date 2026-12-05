@@ -1,6 +1,6 @@
 // lib/main.dart
 // Versión Definitiva — Auditoría Doctorado en Ingeniería Informática
-// Arquitectura resiliente con observabilidad total, Firebase Analytics, UMP, AdMob, Localización y Auth.
+// Arquitectura resiliente con observabilidad total, Firebase Analytics, UMP, AdMob, Localización, Auth y Edge-to-Edge (Android 15+).
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,6 +31,7 @@ void main() async {
   debugPrint(
       '================================================================');
 
+  // ─── CONFIGURACIÓN DE ORIENTACIÓN (PORTRAIT) ─────────────────────────────
   try {
     await SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
@@ -39,6 +40,28 @@ void main() async {
     debugPrint('📱 [SystemChrome] Orientaciones fijadas (portrait).');
   } catch (e) {
     debugPrint('⚠️ [SystemChrome] Error fijando orientaciones: $e');
+  }
+
+  // ─── CONFIGURACIÓN EDGE-TO-EDGE (ANDROID 15+) ───────────────────────────
+  // [LOG] CRÍTICO: Habilita el modo edge-to-edge para Android 15+.
+  // Esto elimina la advertencia de Google Play sobre la API obsoleta
+  // LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES y asegura que la app se
+  // renderice correctamente detrás de la barra de estado y navegación.
+  try {
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.transparent, // Barra de estado transparente
+        statusBarIconBrightness:
+            Brightness.light, // Iconos claros (texto blanco)
+        systemNavigationBarColor:
+            Colors.transparent, // Barra de navegación transparente
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+    );
+    debugPrint('📐 [SystemChrome] Modo edge-to-edge activado (Android 15+).');
+  } catch (e) {
+    debugPrint('⚠️ [SystemChrome] Error activando edge-to-edge: $e');
   }
 
   runApp(const AppBootstrap());
@@ -59,7 +82,6 @@ class _AppBootstrapState extends State<AppBootstrap> {
   bool _isLoading = true;
   Object? _fatalError;
 
-  // Dependencias globales
   late AuthProvider _authProvider;
   late PackageInfo _packageInfo;
   bool _isServerConfigured = false;
@@ -82,8 +104,6 @@ class _AppBootstrapState extends State<AppBootstrap> {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
-
-      // Bloqueo estricto de analítica hasta que UMP resuelva
       await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(false);
       debugPrint(
           '✅ [init][0/5] Firebase listo (Bloqueado por consentimiento). (${stopwatch.elapsedMilliseconds}ms)');
@@ -96,8 +116,6 @@ class _AppBootstrapState extends State<AppBootstrap> {
         onInitializationComplete: () async {
           debugPrint(
               '✅ [init][1/5] UMP y AdMob completados. (${stopwatch.elapsedMilliseconds}ms)');
-          // Desbloqueamos la recolección de Firebase. El setConsent dentro de
-          // AdConsentService ya se encargó de decirle a Google qué puede recolectar.
           await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(true);
           debugPrint('📊 [init][1/5] Firebase Analytics desbloqueado y listo.');
         },
@@ -108,7 +126,6 @@ class _AppBootstrapState extends State<AppBootstrap> {
       debugPrint(
           '🔧 [init][2/5] Conectando con PocketBase (api.videitosapp.cl)...');
       try {
-        // Timeout de 10 segundos para evitar cuelgues si el VPS está caído
         _isServerConfigured = await ApiService.instance
             .init()
             .timeout(const Duration(seconds: 10), onTimeout: () {
@@ -126,7 +143,6 @@ class _AppBootstrapState extends State<AppBootstrap> {
       debugPrint('🔐 [init][3/5] Verificando sesión de usuario...');
       _authProvider = AuthProvider();
       try {
-        // Timeout para no colgar la app si el token de sesión no responde
         await _authProvider
             .checkAuthStatus()
             .timeout(const Duration(seconds: 5), onTimeout: () {
@@ -403,11 +419,9 @@ class MyApp extends StatelessWidget {
       title: 'Videitos App',
 
       // ─── OBSERVADOR DE ANALYTICS (CRÍTICO) ───────────────────
-      // Esto rastrea automáticamente cada Navigator.push() como un 'screen_view'
       navigatorObservers: [
         FirebaseAnalyticsObserver(analytics: FirebaseAnalytics.instance),
       ],
-      // ─────────────────────────────────────────────────────────
 
       theme: ThemeData.dark(useMaterial3: true).copyWith(
         scaffoldBackgroundColor: Colors.black,

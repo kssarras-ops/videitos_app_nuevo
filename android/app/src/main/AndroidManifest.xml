@@ -50,12 +50,18 @@
              enableOnBackInvokedCallback="true": Habilita el gesto de "atrás" predictivo en Android 13+. -->
         
         <!-- ═══════════════════════════════════════════════════════════════
-             3. ADMOB APP ID Y GOOGLE PLAY SERVICES
+             3. ADMOB APP ID — 🚨 TEMPORAL DE PRUEBA POR SANCIÓN
              ═══════════════════════════════════════════════════════════════ -->
-        <!-- [LOG] ID de aplicación de AdMob (Producción) -->
+        <!-- [LOG] ¡ATENCIÓN! Este es el App ID de PRUEBA oficial de Google.
+             Se usa porque la cuenta de AdMob está suspendida. 
+             Al intentar cargar anuncios con el ID real, la app se cierra.
+             
+             📅 ACCIÓN FUTURA (cuando expire la sanción):
+             Reemplazar por el App ID real: 
+             ca-app-pub-9211240922699669~5270550616 -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-9211240922699669~5270550616"/> 
+            android:value="ca-app-pub-3940256099942544~3347511713"/> 
 
         <!-- [LOG] Requerido por Firebase y AdMob para verificar la versión de GMS -->
         <meta-data
@@ -87,7 +93,7 @@
             </intent-filter>
 
             <!-- ═══════════════════════════════════════════════════════════
-                 [LOG][CRÍTICO] FILTRO PARA OAuth2 (Google / Apple Login)
+                 [LOG][CRÍTICO] FILTRO PARA OAuth2 (Google Login)
                  Este filtro permite que la app capture la redirección
                  que viene desde Google (a través de PocketBase) y cierre
                  el navegador para volver a la app.

@@ -1,21 +1,33 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Theme applied to the Android Window while the process is starting when the OS's Dark Mode setting is off -->
+    <!-- ═══════════════════════════════════════════════════════════════════
+         TEMA DE LANZAMIENTO (MODO CLARO)
+         Aplicado mientras el proceso de Android está iniciando.
+         ═══════════════════════════════════════════════════════════════════ -->
     <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
-        <!-- Show a splash screen on the activity. Automatically removed when
-             the Flutter engine draws its first frame -->
+        <!-- [LOG] Muestra la pantalla de bienvenida nativa mientras Flutter arranca. -->
         <item name="android:windowBackground">@drawable/launch_background</item>
+        
+        <!-- [LOG] Mantiene el tema oscuro de la app, independientemente del modo del sistema. -->
         <item name="android:forceDarkAllowed">false</item>
+        
+        <!-- [LOG] Configuración de pantalla completa (desactivada para mostrar barras de estado). -->
         <item name="android:windowFullscreen">false</item>
-        <item name="android:windowDrawsSystemBarBackgrounds">false</item>
-        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        
+        <!-- [LOG] CRÍTICO: Permite que la app dibuje detrás de las barras del sistema (edge-to-edge). -->
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        
+        <!-- 🚨 [LOG] ELIMINADO: android:windowLayoutInDisplayCutoutMode="shortEdges"
+             Motivo: API obsoleta en Android 15. Al eliminarla, desaparece la 
+             advertencia de Google Play Console. El modo edge-to-edge se maneja
+             desde Flutter con SystemChrome.setEnabledSystemUIMode(). -->
     </style>
-    <!-- Theme applied to the Android Window as soon as the process has started.
-         This theme determines the color of the Android Window while your
-         Flutter UI initializes, as well as behind your Flutter UI while its
-         running.
 
-         This Theme is only used starting with V2 of Flutter's Android embedding. -->
+    <!-- ═══════════════════════════════════════════════════════════════════
+         TEMA NORMAL (MODO CLARO)
+         Aplicado tan pronto como el proceso ha iniciado. Determina el color
+         de fondo mientras la UI de Flutter se inicializa y se ejecuta.
+         ═══════════════════════════════════════════════════════════════════ -->
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>

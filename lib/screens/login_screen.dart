@@ -1,9 +1,10 @@
 // lib/screens/login_screen.dart
 // Versión Definitiva — Con i18n, OAuth (Google/Apple), recuperación de contraseña y logs detallados
-// Preparada para producción: accesibilidad, seguridad y multi-idioma
+// Preparada para producción: accesibilidad, seguridad, estabilidad de ciclo de vida y multi-idioma
 
 import 'dart:io'
-    show Platform; // [LOG] Para detectar iOS y mostrar botón de Apple
+    show
+        Platform; // [LOG] Detección de plataforma nativa para botones específicos (ej. Apple en iOS)
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -15,6 +16,8 @@ import '../l10n/app_localizations.dart';
 
 /// ═══════════════════════════════════════════════════════════════════════════
 /// LOGIN SCREEN — Videitos App
+/// Gestiona autenticación por correo/contraseña, registro, recuperación de clave,
+/// flujo OAuth (Google / Apple) y enlaces legales con trazabilidad de logs.
 /// ═══════════════════════════════════════════════════════════════════════════
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -43,7 +46,8 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   void initState() {
     super.initState();
-    _log('initState', 'Inicializando LoginScreen...');
+    _log('initState',
+        'Inicializando LoginScreen y controladores de animación...');
 
     _animationController = AnimationController(
       vsync: this,
@@ -58,22 +62,27 @@ class _LoginScreenState extends State<LoginScreen>
     _slideAnimation = Tween<Offset>(
       begin: const Offset(0, 0.05),
       end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _animationController,
-      curve: Curves.easeOutCubic,
-    ));
+    ).animate(
+      CurvedAnimation(
+        parent: _animationController,
+        curve: Curves.easeOutCubic,
+      ),
+    );
 
     _animationController.forward();
+    _log('initState', 'Animación inicial lanzada correctamente.');
   }
 
   @override
   void dispose() {
-    _log('dispose', 'Liberando LoginScreen...');
+    _log('dispose',
+        'Liberando controladores de texto y animación de LoginScreen...');
     _emailController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     _animationController.dispose();
     super.dispose();
+    _log('dispose', 'Recursos de LoginScreen liberados.');
   }
 
   void _log(String tag, String message) {
@@ -84,42 +93,82 @@ class _LoginScreenState extends State<LoginScreen>
   AuthProvider get _auth => context.read<AuthProvider>();
 
   void _toggleMode() {
-    if (_isLoading) return;
-    _log('toggleMode', 'Cambiando a ${_isLogin ? "registro" : "login"}');
+    if (_isLoading) {
+      _log('toggleMode', 'Ignorado: operación de autenticación en curso.');
+      return;
+    }
+    final nextMode = _isLogin ? 'registro' : 'login';
+    _log('toggleMode', 'Cambiando modo de formulario hacia: $nextMode');
+
     setState(() {
       _isLogin = !_isLogin;
       _passwordController.clear();
       _confirmPasswordController.clear();
       _errorMessage = null;
     });
+
     _animationController.forward(from: 0.0);
+    _log('toggleMode',
+        'Modo actualizado a $_isLogin (isLogin). Campos sensibles limpiados.');
   }
 
-  // ─── VALIDACIÓN ────────────────────────────────────────────────
+  void _clearErrorBanner() {
+    if (_errorMessage != null && mounted) {
+      setState(() => _errorMessage = null);
+    }
+  }
+
+  // ─── VALIDACIÓN DE FORMULARIO ──────────────────────────────────────────────
 
   String? _validateEmail(String? value, AppLocalizations l10n) {
-    if (value == null || value.trim().isEmpty) return l10n.emailRequired;
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      _log('validateEmail', 'Fallo: email vacío.');
+      return l10n.emailRequired;
+    }
     final emailRegex =
         RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$');
-    if (!emailRegex.hasMatch(value.trim())) return l10n.invalidEmail;
+    if (!emailRegex.hasMatch(trimmed)) {
+      _log('validateEmail', 'Fallo: formato de email inválido ($trimmed).');
+      return l10n.invalidEmail;
+    }
     return null;
   }
 
   String? _validatePassword(String? value, AppLocalizations l10n) {
-    if (value == null || value.isEmpty) return l10n.passwordRequired;
-    if (!_isLogin && value.length < 6) return l10n.passwordMinLength;
+    if (value == null || value.isEmpty) {
+      _log('validatePassword', 'Fallo: contraseña vacía.');
+      return l10n.passwordRequired;
+    }
+    if (!_isLogin && value.length < 6) {
+      _log('validatePassword',
+          'Fallo: contraseña menor a 6 caracteres en registro.');
+      return l10n.passwordMinLength;
+    }
     return null;
   }
 
   String? _validateConfirmPassword(String? value, AppLocalizations l10n) {
-    if (value == null || value.isEmpty) return l10n.confirmPasswordRequired;
-    if (value != _passwordController.text) return l10n.passwordsMismatch;
+    if (value == null || value.isEmpty) {
+      _log('validateConfirmPassword',
+          'Fallo: confirmación de contraseña vacía.');
+      return l10n.confirmPasswordRequired;
+    }
+    if (value != _passwordController.text) {
+      _log('validateConfirmPassword', 'Fallo: las contraseñas no coinciden.');
+      return l10n.passwordsMismatch;
+    }
     return null;
   }
 
-  // ─── PARSEO DE ERRORES ─────────────────────────────────────────
+  // ─── PARSEO DE ERRORES DE POCKETBASE ───────────────────────────────────────
 
   String _parsePocketBaseError(ClientException e, AppLocalizations l10n) {
+    _log(
+      'parsePocketBaseError',
+      'StatusCode: ${e.statusCode}, response: ${e.response}',
+    );
+
     String errorMessage = e.response['message']?.toString() ?? e.toString();
 
     if (e.response.containsKey('data') && e.response['data'] is Map) {
@@ -146,56 +195,72 @@ class _LoginScreenState extends State<LoginScreen>
 
     for (final entry in errorMap.entries) {
       if (errorMessage.toLowerCase().contains(entry.key.toLowerCase())) {
+        _log('parsePocketBaseError',
+            'Mapeado a clave i18n para: "${entry.key}"');
         return entry.value;
       }
     }
 
-    return errorMessage
+    final sanitized = errorMessage
         .replaceAll('ClientException: ', '')
         .replaceAll('Exception: ', '')
         .replaceAll('_', ' ');
+
+    _log('parsePocketBaseError', 'Mensaje sanitizado: $sanitized');
+    return sanitized;
   }
 
-  // ─── ENVÍO TRADICIONAL (EMAIL/PASSWORD) ────────────────────────
+  // ─── ENVÍO TRADICIONAL (EMAIL / PASSWORD) ──────────────────────────────────
 
   Future<void> _submit(AppLocalizations l10n) async {
-    if (_isLoading) return;
+    if (_isLoading) {
+      _log('submit', 'Ignorado: ya existe una petición en progreso.');
+      return;
+    }
+
     FocusScope.of(context).unfocus();
 
-    if (!_formKey.currentState!.validate()) {
-      _log('submit', 'Formulario inválido. Abortando.');
+    final isValid = _formKey.currentState?.validate() ?? false;
+    if (!isValid) {
+      _log('submit', 'Validación de formulario fallida. Abortando envío.');
       return;
     }
 
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     final mode = _isLogin ? 'login' : 'register';
-    _log('submit', 'Enviando [$mode] — email: $email');
+    _log('submit',
+        'Iniciando envío [$mode] — email: $email, rememberMe: $_rememberMe');
 
     try {
       if (_isLogin) {
         await _auth.login(email, password);
+        _log('submit', '✅ Login exitoso para $email.');
         if (mounted) _showSuccessSnackBar(l10n.loginSuccess);
       } else {
         await _auth.register(email, password);
+        _log('submit', '✅ Registro exitoso para $email.');
         if (mounted) _showSuccessSnackBar(l10n.registerSuccess);
       }
-      _log('submit', 'Operación [$mode] exitosa.');
     } on ClientException catch (e) {
+      _log('submit', '❌ ClientException en [$mode]: ${e.statusCode}');
       final msg = _parsePocketBaseError(e, l10n);
       if (mounted) {
         setState(() => _errorMessage = msg);
         _showErrorSnackBar(msg);
       }
     } on PlatformException catch (e) {
+      _log('submit',
+          '❌ PlatformException en [$mode]: code=${e.code}, msg=${e.message}');
       final msg = e.message ?? 'Error de plataforma.';
       if (mounted) {
         setState(() => _errorMessage = msg);
         _showErrorSnackBar(msg);
       }
-    } catch (e) {
+    } catch (e, stack) {
+      _log('submit', '💥 Excepción no controlada en [$mode]: $e');
+      debugPrintStack(stackTrace: stack);
       final msg = e.toString().replaceAll('Exception: ', '');
-      _log('submit', 'Excepción genérica: $e');
       if (mounted) {
         setState(() => _errorMessage = msg);
         _showErrorSnackBar(msg);
@@ -203,118 +268,162 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  // ─── OAUTH (GOOGLE / APPLE) ────────────────────────────────────
+  // ─── OAUTH (GOOGLE / APPLE) ────────────────────────────────────────────────
 
   Future<void> _handleGoogleLogin() async {
-    if (_isLoading) return;
+    if (_isLoading) {
+      _log('_handleGoogleLogin', 'Ignorado: autenticación en curso.');
+      return;
+    }
+
     FocusScope.of(context).unfocus();
-    _log('_handleGoogleLogin', 'Iniciando flujo de Google OAuth...');
+    _log('_handleGoogleLogin',
+        'Iniciando flujo de Google OAuth vía AuthProvider...');
 
     try {
       await _auth.loginWithGoogle();
-      _log('_handleGoogleLogin', '✅ Google Login exitoso.');
-      // El AuthProvider notificará el cambio y la app navegará automáticamente.
-    } catch (e) {
-      _log('_handleGoogleLogin', '❌ Error: $e');
+      _log('_handleGoogleLogin', '✅ Google OAuth completado correctamente.');
+    } catch (e, stack) {
+      _log('_handleGoogleLogin', '❌ Error en Google OAuth: $e');
+      debugPrintStack(stackTrace: stack);
       if (mounted) {
         _showErrorSnackBar(
-            'No se pudo iniciar sesión con Google. Intenta de nuevo.');
+          'No se pudo iniciar sesión con Google. Intenta de nuevo.',
+        );
       }
     }
   }
 
-  // ─── RECUPERAR CONTRASEÑA ──────────────────────────────────────
-
-  Future<void> _onForgotPassword(AppLocalizations l10n) async {
-    _log('_onForgotPassword', 'Solicitando recuperación de contraseña...');
-
-    final controller =
-        TextEditingController(text: _emailController.text.trim());
-
-    final String? result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1A1A2E),
-        title: Text(
-          l10n.forgotPassword,
-          style: const TextStyle(color: Colors.white),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Te enviaremos un enlace para restablecer tu contraseña.',
-              style: TextStyle(color: Colors.grey[400], fontSize: 13),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: controller,
-              keyboardType: TextInputType.emailAddress,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                labelText: l10n.email,
-                labelStyle: const TextStyle(color: Colors.grey),
-                prefixIcon:
-                    const Icon(Icons.email_outlined, color: Color(0xFF00D4FF)),
-                filled: true,
-                fillColor: const Color(0xFF2A2A3E),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(l10n.cancel),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00D4FF),
-              foregroundColor: Colors.black,
-            ),
-            child: Text(l10n.accept),
-          ),
-        ],
-      ),
-    );
-
-    if (result == null || result.isEmpty) {
-      _log('_onForgotPassword', 'Cancelado por el usuario.');
+  Future<void> _handleAppleLogin() async {
+    if (_isLoading) {
+      _log('_handleAppleLogin', 'Ignorado: autenticación en curso.');
       return;
     }
 
+    FocusScope.of(context).unfocus();
+    _log('_handleAppleLogin',
+        'Botón Apple presionado (pendiente de conectar _auth.loginWithApple).');
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content:
+              Text('El inicio de sesión con Apple estará disponible pronto.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  // ─── RECUPERAR CONTRASEÑA ──────────────────────────────────────────────────
+
+  Future<void> _onForgotPassword(AppLocalizations l10n) async {
+    _log('_onForgotPassword',
+        'Abriendo diálogo de recuperación de contraseña...');
+    final dialogController =
+        TextEditingController(text: _emailController.text.trim());
+
+    String? targetEmail;
     try {
-      final ok = await _auth.requestPasswordReset(result);
+      targetEmail = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: const Color(0xFF1A1A2E),
+          title: Text(
+            l10n.forgotPassword,
+            style: const TextStyle(color: Colors.white),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Te enviaremos un enlace para restablecer tu contraseña.',
+                style: TextStyle(color: Colors.grey[400], fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: dialogController,
+                keyboardType: TextInputType.emailAddress,
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  labelText: l10n.email,
+                  labelStyle: const TextStyle(color: Colors.grey),
+                  prefixIcon: const Icon(
+                    Icons.email_outlined,
+                    color: Color(0xFF00D4FF),
+                  ),
+                  filled: true,
+                  fillColor: const Color(0xFF2A2A3E),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(l10n.cancel),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(ctx, dialogController.text.trim()),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF00D4FF),
+                foregroundColor: Colors.black,
+              ),
+              child: Text(l10n.accept),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      dialogController.dispose();
+      _log('_onForgotPassword', 'Controlador del diálogo liberado.');
+    }
+
+    if (targetEmail == null || targetEmail.isEmpty) {
+      _log('_onForgotPassword', 'Flujo cancelado o correo vacío.');
+      return;
+    }
+
+    _log('_onForgotPassword',
+        'Solicitando enlace de recuperación para: $targetEmail');
+
+    try {
+      final ok = await _auth.requestPasswordReset(targetEmail);
       if (!mounted) return;
+
       if (ok) {
-        _log('_onForgotPassword', 'Email de recuperación enviado.');
+        _log('_onForgotPassword',
+            '✅ Correo de recuperación enviado a $targetEmail.');
         _showSuccessSnackBar(
-          'Te enviamos un enlace a $result. Revisa tu correo.',
+          'Te enviamos un enlace a $targetEmail. Revisa tu correo.',
         );
       } else {
-        _log('_onForgotPassword', 'No se pudo enviar el email.');
+        _log('_onForgotPassword',
+            '⚠️ AuthProvider devolvió false para $targetEmail.');
         _showErrorSnackBar(
           'No se pudo enviar el email. Verifica la dirección.',
         );
       }
-    } catch (e) {
-      _log('_onForgotPassword', 'Excepción: $e');
+    } catch (e, stack) {
+      _log('_onForgotPassword', '💥 Error al solicitar recuperación: $e');
+      debugPrintStack(stackTrace: stack);
       if (mounted) {
         _showErrorSnackBar('Error: $e');
       }
     }
   }
 
-  // ─── SNACKBARS ─────────────────────────────────────────────────
+  // ─── SNACKBARS ─────────────────────────────────────────────────────────────
 
   void _showErrorSnackBar(String message) {
     if (!mounted) return;
     final l10n = AppLocalizations.of(context)!;
+    _log('_showErrorSnackBar', 'Mostrando error: $message');
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -334,7 +443,10 @@ class _LoginScreenState extends State<LoginScreen>
           action: SnackBarAction(
             label: l10n.retry,
             textColor: Colors.white,
-            onPressed: () {},
+            onPressed: () {
+              _log('_showErrorSnackBar',
+                  'Usuario pulsó reintentar en SnackBar.');
+            },
           ),
         ),
       );
@@ -342,6 +454,8 @@ class _LoginScreenState extends State<LoginScreen>
 
   void _showSuccessSnackBar(String message) {
     if (!mounted) return;
+    _log('_showSuccessSnackBar', 'Mostrando confirmación: $message');
+
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
@@ -362,18 +476,18 @@ class _LoginScreenState extends State<LoginScreen>
       );
   }
 
-  // ─── ABRIR URLS ────────────────────────────────────────────────
+  // ─── ABRIR URLS EXTERNAS ───────────────────────────────────────────────────
 
   Future<void> _openUrl(String url) async {
     try {
-      _log('_openUrl', 'Intentando abrir: $url');
+      _log('_openUrl', 'Intentando abrir enlace externo: $url');
       final uri = Uri.parse(url);
 
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
-        _log('_openUrl', '✅ Abierto correctamente: $url');
+        _log('_openUrl', '✅ Enlace abierto correctamente: $url');
       } else {
-        _log('_openUrl', '❌ No se puede abrir: $url');
+        _log('_openUrl', '❌ canLaunchUrl devolvió false para: $url');
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -383,8 +497,9 @@ class _LoginScreenState extends State<LoginScreen>
           );
         }
       }
-    } catch (e) {
-      _log('_openUrl', '💥 Error: $e');
+    } catch (e, stack) {
+      _log('_openUrl', '💥 Excepción al abrir URL ($url): $e');
+      debugPrintStack(stackTrace: stack);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -396,12 +511,13 @@ class _LoginScreenState extends State<LoginScreen>
     }
   }
 
-  // ─── BUILD ─────────────────────────────────────────────────────
+  // ─── BUILD ─────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    _log('build', 'isLogin: $_isLogin, isLoading: $_isLoading');
+    _log('build',
+        'Renderizando LoginScreen — isLogin: $_isLogin, isLoading: $_isLoading');
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -443,19 +559,14 @@ class _LoginScreenState extends State<LoginScreen>
                       ],
                       const SizedBox(height: 24),
                       _buildSubmitButton(l10n),
-
-                      // [LOG] Separador y Botones de OAuth
                       const SizedBox(height: 24),
                       _buildOAuthDivider(l10n),
                       const SizedBox(height: 16),
                       _buildGoogleButton(),
-
-                      // [LOG] Botón de Apple (Solo se muestra en iOS)
                       if (Platform.isIOS) ...[
                         const SizedBox(height: 12),
                         _buildAppleButton(),
                       ],
-
                       const SizedBox(height: 24),
                       _buildModeToggle(l10n),
                       const SizedBox(height: 12),
@@ -471,7 +582,7 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  // ─── WIDGETS ───────────────────────────────────────────────────
+  // ─── WIDGETS DE INTERFAZ ───────────────────────────────────────────────────
 
   Widget _buildLogo() {
     return Column(
@@ -488,8 +599,11 @@ class _LoginScreenState extends State<LoginScreen>
             borderRadius: BorderRadius.circular(28),
           ),
           child: const Center(
-            child:
-                Icon(Icons.play_arrow_rounded, size: 60, color: Colors.white),
+            child: Icon(
+              Icons.play_arrow_rounded,
+              size: 60,
+              color: Colors.white,
+            ),
           ),
         ),
         const SizedBox(height: 12),
@@ -542,7 +656,7 @@ class _LoginScreenState extends State<LoginScreen>
         hint: 'tu@email.com',
       ),
       validator: (v) => _validateEmail(v, l10n),
-      onChanged: (_) => setState(() => _errorMessage = null),
+      onChanged: (_) => _clearErrorBanner(),
     );
   }
 
@@ -565,12 +679,16 @@ class _LoginScreenState extends State<LoginScreen>
                 : Icons.visibility_off_outlined,
             color: Colors.grey,
           ),
-          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+          onPressed: () {
+            final nextObscure = !_obscurePassword;
+            _log('passwordVisibility', 'obscurePassword -> $nextObscure');
+            setState(() => _obscurePassword = nextObscure);
+          },
           tooltip: _obscurePassword ? l10n.showPassword : l10n.hidePassword,
         ),
       ),
       validator: (v) => _validatePassword(v, l10n),
-      onChanged: (_) => setState(() => _errorMessage = null),
+      onChanged: (_) => _clearErrorBanner(),
     );
   }
 
@@ -593,14 +711,18 @@ class _LoginScreenState extends State<LoginScreen>
                 : Icons.visibility_off_outlined,
             color: Colors.grey,
           ),
-          onPressed: () => setState(
-              () => _obscureConfirmPassword = !_obscureConfirmPassword),
+          onPressed: () {
+            final nextObscure = !_obscureConfirmPassword;
+            _log('confirmPasswordVisibility',
+                'obscureConfirmPassword -> $nextObscure');
+            setState(() => _obscureConfirmPassword = nextObscure);
+          },
           tooltip:
               _obscureConfirmPassword ? l10n.showPassword : l10n.hidePassword,
         ),
       ),
       validator: (v) => _validateConfirmPassword(v, l10n),
-      onChanged: (_) => setState(() => _errorMessage = null),
+      onChanged: (_) => _clearErrorBanner(),
     );
   }
 
@@ -610,13 +732,19 @@ class _LoginScreenState extends State<LoginScreen>
         Checkbox(
           value: _rememberMe,
           onChanged: !_isLoading
-              ? (value) => setState(() => _rememberMe = value ?? true)
+              ? (value) {
+                  final nextValue = value ?? true;
+                  _log('rememberMe', 'Cambiado a: $nextValue');
+                  setState(() => _rememberMe = nextValue);
+                }
               : null,
           activeColor: const Color(0xFF00D4FF),
           checkColor: Colors.black,
         ),
-        Text(l10n.rememberMe,
-            style: const TextStyle(color: Colors.white70, fontSize: 14)),
+        Text(
+          l10n.rememberMe,
+          style: const TextStyle(color: Colors.white70, fontSize: 14),
+        ),
         const Spacer(),
         TextButton(
           onPressed: _isLoading ? null : () => _onForgotPassword(l10n),
@@ -671,20 +799,22 @@ class _LoginScreenState extends State<LoginScreen>
                 width: 28,
                 height: 28,
                 child: CircularProgressIndicator(
-                    color: Colors.black, strokeWidth: 2.5),
+                  color: Colors.black,
+                  strokeWidth: 2.5,
+                ),
               )
             : Text(
                 _isLogin ? l10n.loginButton : l10n.registerButton,
                 style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 1.0),
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 1.0,
+                ),
               ),
       ),
     );
   }
 
-  // [LOG] Separador "O continúa con"
   Widget _buildOAuthDivider(AppLocalizations l10n) {
     return Row(
       children: [
@@ -692,7 +822,7 @@ class _LoginScreenState extends State<LoginScreen>
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16.0),
           child: Text(
-            l10n.orContinueWith, // Asegúrate de tener esta clave en tus .arb, o usa "O"
+            'O continúa con',
             style: const TextStyle(color: Colors.grey, fontSize: 13),
           ),
         ),
@@ -701,7 +831,6 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  // [LOG] Botón de Google OAuth
   Widget _buildGoogleButton() {
     return SizedBox(
       height: 54,
@@ -711,8 +840,12 @@ class _LoginScreenState extends State<LoginScreen>
           'https://developers.google.com/identity/images/g-logo.png',
           height: 24,
           width: 24,
-          errorBuilder: (context, error, stackTrace) =>
-              const Icon(Icons.g_mobiledata, color: Colors.black, size: 30),
+          errorBuilder: (context, error, stackTrace) {
+            _log('_buildGoogleButton',
+                'Fallback de icono Google por error de red: $error');
+            return const Icon(Icons.g_mobiledata,
+                color: Colors.black, size: 30);
+          },
         ),
         label: const Text(
           'Continuar con Google',
@@ -733,21 +866,11 @@ class _LoginScreenState extends State<LoginScreen>
     );
   }
 
-  // [LOG] Botón de Apple OAuth (Preparado para iOS)
   Widget _buildAppleButton() {
     return SizedBox(
       height: 54,
       child: ElevatedButton.icon(
-        onPressed: _isLoading
-            ? null
-            : () {
-                // TODO: Implementar loginWithApple en AuthProvider
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                      content: Text(
-                          'El inicio de sesión con Apple estará disponible pronto.')),
-                );
-              },
+        onPressed: _isLoading ? null : _handleAppleLogin,
         icon: const Icon(Icons.apple, color: Colors.white, size: 28),
         label: const Text(
           'Continuar con Apple',
@@ -779,9 +902,10 @@ class _LoginScreenState extends State<LoginScreen>
             Text(
               _isLogin ? l10n.noAccount : l10n.hasAccount,
               style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w400),
+                color: Colors.white70,
+                fontSize: 14,
+                fontWeight: FontWeight.w400,
+              ),
             ),
             Text(
               _isLogin ? l10n.registerHere : l10n.loginHere,
@@ -803,8 +927,9 @@ class _LoginScreenState extends State<LoginScreen>
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         TextButton(
-          onPressed:
-              _isLoading ? null : () => _openUrl('https://videitos.cl/terms/'),
+          onPressed: _isLoading
+              ? null
+              : () => _openUrl('https://videitosapp.cl/terms.html'),
           child: Text(
             l10n.termsAndConditions,
             style: const TextStyle(color: Colors.grey, fontSize: 12),
@@ -814,7 +939,7 @@ class _LoginScreenState extends State<LoginScreen>
         TextButton(
           onPressed: _isLoading
               ? null
-              : () => _openUrl('https://videitos.cl/privacy-policy/'),
+              : () => _openUrl('https://videitosapp.cl/privacy-policy.html'),
           child: Text(
             l10n.privacyPolicy,
             style: const TextStyle(color: Colors.grey, fontSize: 12),
@@ -834,7 +959,10 @@ class _LoginScreenState extends State<LoginScreen>
       labelText: label,
       hintText: hint,
       labelStyle: const TextStyle(
-          color: Colors.grey, fontSize: 14, fontWeight: FontWeight.w500),
+        color: Colors.grey,
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+      ),
       hintStyle: const TextStyle(color: Colors.grey, fontSize: 14),
       prefixIcon: Icon(icon, color: const Color(0xFF00D4FF), size: 22),
       suffixIcon: suffix,

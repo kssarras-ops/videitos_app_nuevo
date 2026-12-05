@@ -1,16 +1,17 @@
 // lib/screens/upload_screen.dart
-// Versión Definitiva y Blindada — Videitos App
+// Versión Definitiva y Blindada — Videitos App (API v_video_compressor 2.2.3)
 // Arquitectura robusta: Photo Picker nativo, limpieza de caché, manejo de tokens y seguridad asíncrona
 
 import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as path;
-import 'package:video_compress/video_compress.dart';
+import 'package:v_video_compressor/v_video_compressor.dart';
 
 import '../services/api_service.dart';
 
@@ -25,45 +26,53 @@ class UploadScreen extends StatefulWidget {
 }
 
 class _UploadScreenState extends State<UploadScreen> {
-  // ─── CONFIGURACIÓN ──────────────────────────────────────────────
+  // ─── [LOG][01] CONFIGURACIÓN GENERAL ────────────────────────────
   static const int _maxFileSize = 200 * 1024 * 1024; // 200 MB
-
   static const String _collection = 'videitos';
   static const String _fieldTitle = 'titulo';
   static const String _fieldUser = 'creador';
   static const String _fieldFile = 'archivo_video';
 
-  // ─── ESTADO ──────────────────────────────────────────────────────
+  // ─── [LOG][02] INSTANCIA DE COMPRESOR (API 2.x) ─────────────────
+  final VVideoCompressor _compressor = VVideoCompressor();
+
+  // ─── [LOG][03] ESTADO DE UI ─────────────────────────────────────
   File? _selectedVideo;
   bool _isUploading = false;
   bool _isCompressing = false;
   double _uploadProgress = 0.0;
+  double _compressionProgress = 0.0;
   String _statusMessage = '';
   final TextEditingController _titleController = TextEditingController();
   http.Client? _httpClient;
   bool _isCancelled = false;
 
-  // ─── CICLO DE VIDA ──────────────────────────────────────────────
-
+  // ─── [LOG][04] CICLO DE VIDA ────────────────────────────────────
   @override
   void initState() {
     super.initState();
-    VideoCompress.setLogLevel(0);
+    // [LOG] configureLogging es un método ESTÁTICO en v_video_compressor.
+    try {
+      if (kDebugMode) {
+        VVideoCompressor.configureLogging(VVideoLogConfig.development());
+        _log('initState', 'Logging del compresor activado (debug).');
+      }
+    } catch (_) {
+      // Ignorar si la versión instalada no expone configureLogging.
+    }
     _log('initState', 'UploadScreen inicializado correctamente.');
   }
 
   @override
   void dispose() {
-    _log('dispose', 'Liberando recursos de UploadScreen y cerrando conexiones HTTP.');
+    _log('dispose', 'Liberando recursos de UploadScreen...');
     _httpClient?.close();
     _titleController.dispose();
-    // Limpieza automática de caché de compresión al salir de la pantalla
-    VideoCompress.deleteAllCache().catchError((_) {});
+    _compressor.cleanup().catchError((_) {});
     super.dispose();
   }
 
-  // ─── LOGS ────────────────────────────────────────────────────────
-
+  // ─── [LOG][05] LOGS ─────────────────────────────────────────────
   void _log(String tag, String message) {
     debugPrint('📤 [UploadScreen][$tag] $message');
   }
@@ -74,12 +83,12 @@ class _UploadScreenState extends State<UploadScreen> {
     if (st != null) debugPrint('    → stack: $st');
   }
 
-  // ─── SELECCIONAR VIDEO (SELECTOR NATIVO / PHOTO PICKER) ──────────
-
+  // ─── [LOG][06] SELECCIÓN DE VIDEO (PHOTO PICKER) ────────────────
   Future<void> _pickVideo() async {
     if (_isUploading || _isCompressing) return;
 
-    _log('_pickVideo', 'Abriendo el selector nativo del sistema (Photo Picker)...');
+    _log('_pickVideo',
+        'Abriendo el selector nativo del sistema (Photo Picker)...');
 
     try {
       final picker = ImagePicker();
@@ -97,28 +106,33 @@ class _UploadScreenState extends State<UploadScreen> {
 
       final file = File(result.path);
       if (!await file.exists()) {
-        _logError('_pickVideo', '❌ El archivo seleccionado no existe en ruta: ${result.path}');
-        setState(() => _statusMessage = 'Error: El archivo seleccionado no es válido.');
+        _logError(
+            '_pickVideo', 'El archivo seleccionado no existe: ${result.path}');
+        setState(() =>
+            _statusMessage = 'Error: El archivo seleccionado no es válido.');
         return;
       }
 
       final fileSize = await file.length();
-      _log('_pickVideo', 'Video seleccionado: ${path.basename(file.path)} (${(fileSize / 1024 / 1024).toStringAsFixed(1)} MB)');
+      _log('_pickVideo',
+          'Video seleccionado: ${path.basename(file.path)} (${(fileSize / 1024 / 1024).toStringAsFixed(1)} MB)');
 
       if (fileSize > _maxFileSize) {
-        setState(() => _statusMessage = 'Video demasiado grande (Máx. 200 MB permitidos).');
+        setState(() => _statusMessage =
+            'Video demasiado grande (Máx. 200 MB permitidos).');
         return;
       }
 
       setState(() {
         _isCompressing = true;
+        _compressionProgress = 0.0;
         _statusMessage = 'Preparando y comprimiendo video...';
         _selectedVideo = file;
       });
 
       await _compressVideo(file, fileSize);
     } catch (e, st) {
-      _logError('_pickVideo', '❌ Excepción crítica al abrir el selector.', e, st);
+      _logError('_pickVideo', 'Excepción crítica al abrir el selector.', e, st);
       if (mounted) {
         setState(() {
           _isCompressing = false;
@@ -129,49 +143,62 @@ class _UploadScreenState extends State<UploadScreen> {
     }
   }
 
-  // ─── COMPRIMIR VIDEO ────────────────────────────────────────────
-
+  // ─── [LOG][07] COMPRESIÓN CON v_video_compressor 2.2.3 ──────────
   Future<void> _compressVideo(File file, int fileSize) async {
     try {
-      _log('_compressVideo', 'Iniciando compresión con VideoCompress...');
+      _log('_compressVideo', 'Iniciando compresión (config: medium)...');
 
-      final compressed = await VideoCompress.compressVideo(
+      // [LOG] Firma: compressVideo(String videoPath, VVideoCompressionConfig config, {void Function(double)? onProgress})
+      final result = await _compressor.compressVideo(
         file.path,
-        quality: VideoQuality.MediumQuality,
-        deleteOrigin: false,
-        includeAudio: true,
+        VVideoCompressionConfig.medium(),
+        onProgress: (progress) {
+          if (mounted) {
+            setState(() {
+              _compressionProgress = progress;
+              _statusMessage =
+                  'Comprimiendo... ${(progress * 100).toStringAsFixed(0)}%';
+            });
+          }
+        },
       );
 
       if (!mounted) return;
 
-      if (compressed == null || compressed.path == null) {
+      // [LOG] La propiedad correcta es compressedFilePath, no outputPath.
+      final outputPath = result?.compressedFilePath;
+      if (outputPath == null || outputPath.isEmpty) {
         throw Exception('El motor de compresión devolvió un resultado nulo.');
       }
 
-      final compressedFile = File(compressed.path!);
+      final compressedFile = File(outputPath);
       final compressedSize = await compressedFile.length();
 
-      _log('_compressVideo', '✅ Compresión finalizada con éxito. Reducción: ${(fileSize / 1024 / 1024).toStringAsFixed(1)} MB → ${(compressedSize / 1024 / 1024).toStringAsFixed(1)} MB');
+      _log('_compressVideo',
+          '✅ Compresión finalizada. ${(fileSize / 1024 / 1024).toStringAsFixed(1)} MB → ${(compressedSize / 1024 / 1024).toStringAsFixed(1)} MB');
 
       setState(() {
         _isCompressing = false;
+        _compressionProgress = 0.0;
         _selectedVideo = compressedFile;
-        _statusMessage = 'Listo: ${path.basename(compressedFile.path)} (${(compressedSize / 1024 / 1024).toStringAsFixed(1)} MB)';
+        _statusMessage =
+            'Listo: ${path.basename(compressedFile.path)} (${(compressedSize / 1024 / 1024).toStringAsFixed(1)} MB)';
       });
     } catch (e, st) {
-      _logError('_compressVideo', '⚠️ Compresión falló. Se procederá con el archivo original.', e, st);
+      _logError('_compressVideo',
+          'Compresión falló. Se procederá con el archivo original.', e, st);
       if (!mounted) return;
 
       setState(() {
         _isCompressing = false;
+        _compressionProgress = 0.0;
         _selectedVideo = file;
         _statusMessage = 'Compresión omitida. Usando video original.';
       });
     }
   }
 
-  // ─── SUBIR VIDEO ─────────────────────────────────────────────────
-
+  // ─── [LOG][08] SUBIR VIDEO ──────────────────────────────────────
   Future<void> _uploadVideo() async {
     if (_selectedVideo == null) {
       setState(() => _statusMessage = 'Por favor selecciona un video primero.');
@@ -184,7 +211,8 @@ class _UploadScreenState extends State<UploadScreen> {
 
     final title = _titleController.text.trim();
     if (title.isEmpty) {
-      setState(() => _statusMessage = 'Debes ingresar un título para el video.');
+      setState(
+          () => _statusMessage = 'Debes ingresar un título para el video.');
       return;
     }
 
@@ -198,7 +226,7 @@ class _UploadScreenState extends State<UploadScreen> {
     final token = ApiService.instance.pb.authStore.token;
     final userId = ApiService.instance.currentUser?.id ?? '';
     if (token.isEmpty) {
-      _logError('_uploadVideo', '❌ Token de autenticación vacío.');
+      _logError('_uploadVideo', 'Token de autenticación vacío.');
       if (!mounted) return;
       setState(() {
         _isUploading = false;
@@ -209,7 +237,8 @@ class _UploadScreenState extends State<UploadScreen> {
 
     final file = _selectedVideo!;
     final fileSize = await file.length();
-    _log('_uploadVideo', '📤 Transmitiendo archivo: ${path.basename(file.path)} (${(fileSize / 1024 / 1024).toStringAsFixed(1)} MB)');
+    _log('_uploadVideo',
+        '📤 Transmitiendo: ${path.basename(file.path)} (${(fileSize / 1024 / 1024).toStringAsFixed(1)} MB)');
 
     _httpClient = http.Client();
 
@@ -227,7 +256,7 @@ class _UploadScreenState extends State<UploadScreen> {
 
       final mimeType = lookupMimeType(file.path) ?? 'video/mp4';
       final stream = http.ByteStream(file.openRead());
-      
+
       final multipartFile = http.MultipartFile(
         _fieldFile,
         stream,
@@ -239,19 +268,18 @@ class _UploadScreenState extends State<UploadScreen> {
 
       _log('_uploadVideo', 'POST Endpoint: $uri');
       final streamedResponse = await _httpClient!.send(request);
-      
+
       if (_isCancelled) return;
 
       final response = await http.Response.fromStream(streamedResponse);
 
-      _log('_uploadVideo', '📥 Código de respuesta HTTP: ${response.statusCode}');
-      _log('_uploadVideo', '📦 Respuesta del servidor: ${response.body}');
+      _log('_uploadVideo', '📥 HTTP ${response.statusCode}');
+      _log('_uploadVideo', '📦 Body: ${response.body}');
 
       if (!mounted) return;
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        // Limpiar caché temporal de video comprimido tras subida exitosa
-        await VideoCompress.deleteAllCache().catchError((_) {});
+        await _compressor.cleanup().catchError((_) {});
 
         setState(() {
           _statusMessage = '✅ ¡Video subido con éxito!';
@@ -259,7 +287,7 @@ class _UploadScreenState extends State<UploadScreen> {
           _titleController.clear();
           _uploadProgress = 0.0;
         });
-        
+
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('✅ Video subido y publicado correctamente'),
@@ -267,18 +295,18 @@ class _UploadScreenState extends State<UploadScreen> {
           ),
         );
       } else if (response.statusCode == 401) {
-        // Token expirado o inválido
         ApiService.instance.logout();
         throw Exception('Sesión expirada. Por favor inicia sesión nuevamente.');
       } else {
-        throw Exception('Error del servidor [${response.statusCode}]: ${response.body}');
+        throw Exception(
+            'Error del servidor [${response.statusCode}]: ${response.body}');
       }
     } catch (e, st) {
       if (_isCancelled) {
         _log('_uploadVideo', 'Transmisión cancelada por el usuario.');
         return;
       }
-      _logError('_uploadVideo', '❌ Error fatal durante la transmisión.', e, st);
+      _logError('_uploadVideo', 'Error fatal durante la transmisión.', e, st);
       if (!mounted) return;
 
       setState(() => _statusMessage = 'Error en subida: $e');
@@ -300,8 +328,7 @@ class _UploadScreenState extends State<UploadScreen> {
     }
   }
 
-  // ─── CANCELAR SUBIDA ─────────────────────────────────────────────
-
+  // ─── [LOG][09] CANCELAR SUBIDA ──────────────────────────────────
   void _cancelUpload() {
     _log('_cancelUpload', 'Cancelación de subida solicitada por el usuario.');
     _isCancelled = true;
@@ -315,8 +342,7 @@ class _UploadScreenState extends State<UploadScreen> {
     }
   }
 
-  // ─── UI ──────────────────────────────────────────────────────────
-
+  // ─── [LOG][10] UI ───────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -343,7 +369,6 @@ class _UploadScreenState extends State<UploadScreen> {
               const Icon(Icons.upload_file, size: 80, color: Colors.grey),
               const SizedBox(height: 20),
 
-              // Campo de título.
               TextField(
                 controller: _titleController,
                 enabled: !_isUploading && !_isCompressing,
@@ -356,7 +381,6 @@ class _UploadScreenState extends State<UploadScreen> {
               ),
               const SizedBox(height: 20),
 
-              // Archivo seleccionado.
               if (_selectedVideo != null && !_isCompressing)
                 Text(
                   'Archivo: ${path.basename(_selectedVideo!.path)}',
@@ -364,7 +388,6 @@ class _UploadScreenState extends State<UploadScreen> {
                   textAlign: TextAlign.center,
                 ),
 
-              // Mensaje de estado.
               if (_statusMessage.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.all(8.0),
@@ -384,7 +407,17 @@ class _UploadScreenState extends State<UploadScreen> {
                   ),
                 ),
 
-              // Barra de progreso de subida.
+              // [LOG] Barra de progreso de compresión.
+              if (_isCompressing && _compressionProgress > 0) ...[
+                const SizedBox(height: 10),
+                LinearProgressIndicator(
+                  value: _compressionProgress,
+                  backgroundColor: Colors.grey[800],
+                  valueColor:
+                      const AlwaysStoppedAnimation<Color>(Color(0xFF7B2FBE)),
+                ),
+              ],
+
               if (_isUploading) ...[
                 const SizedBox(height: 10),
                 LinearProgressIndicator(
@@ -404,26 +437,23 @@ class _UploadScreenState extends State<UploadScreen> {
                 ),
               ],
 
-              // Indicador de compresión.
               if (_isCompressing) ...[
                 const SizedBox(height: 10),
                 const CircularProgressIndicator(
                   valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00D4FF)),
                 ),
                 const SizedBox(height: 10),
-                const Text(
-                  'Comprimiendo video... (puede tomar unos segundos)',
-                  style: TextStyle(color: Colors.white70, fontSize: 14),
+                Text(
+                  'Comprimiendo... ${(_compressionProgress * 100).toStringAsFixed(0)}%',
+                  style: const TextStyle(color: Colors.white70, fontSize: 14),
                   textAlign: TextAlign.center,
                 ),
               ],
 
               const SizedBox(height: 30),
 
-              // Botón "Seleccionar Video" — SIEMPRE RESPONSIVO.
               ElevatedButton.icon(
-                onPressed:
-                    (_isUploading || _isCompressing) ? null : _pickVideo,
+                onPressed: (_isUploading || _isCompressing) ? null : _pickVideo,
                 icon: const Icon(Icons.video_library),
                 label: const Text('Seleccionar Video'),
                 style: ElevatedButton.styleFrom(
@@ -438,13 +468,11 @@ class _UploadScreenState extends State<UploadScreen> {
 
               const SizedBox(height: 16),
 
-              // Botón "Subir Video" — Se habilita al elegir un video.
               ElevatedButton.icon(
-                onPressed: (_isUploading ||
-                        _isCompressing ||
-                        _selectedVideo == null)
-                    ? null
-                    : _uploadVideo,
+                onPressed:
+                    (_isUploading || _isCompressing || _selectedVideo == null)
+                        ? null
+                        : _uploadVideo,
                 icon: _isUploading
                     ? const SizedBox(
                         width: 20,

@@ -3,111 +3,119 @@ description: "App de videos cortos - Videitos"
 publish_to: 'none'
 
 # ═══════════════════════════════════════════════════════════════════════════
-# CONTROL DE VERSIONES (SemVer + VersionCode de Android)
+# [LOG][01 - VERSIONADO]
+# SemVer + VersionCode de Android (7.0.1+1000001).
+# - Evita colisiones de versionCode en Google Play Console.
+# - Al subir de versión, actualiza tanto el SemVer como el build number (+N).
+# - Verificación: flutter build appbundle --release
 # ═══════════════════════════════════════════════════════════════════════════
-# [LOG] Actualización Mayor (Major Release): 7.0.0
-# Motivo: Integración de OAuth (Google/Apple), borrado en cascada y 
-#         requisitos estrictos de Google Play/App Store.
-# El versionCode (1000000) supera el límite anterior (999999) para asegurar 
-# que Google Play acepte esta nueva compilación sin errores de "versión ya usada".
-version: 7.0.0+1000000
+version: 7.0.3+1000003
 
 # ═══════════════════════════════════════════════════════════════════════════
-# RESTRICCIÓN DEL SDK DE DART
+# [LOG][02 - ENTORNO DART & FLUTTER SDK]
+# Restricción ^3.5.0 permite parches/menores compatibles dentro de Dart 3.
+# - Diagnóstico rápido: flutter doctor -v
+# - Deps desactualizadas: flutter pub outdated
 # ═══════════════════════════════════════════════════════════════════════════
-# [LOG] Usamos el caret syntax (^) para permitir parches de seguridad y 
-# versiones menores compatibles, pero bloqueando saltos a Dart 4.0 (que rompería la API).
 environment:
   sdk: ^3.5.0
 
 # ═══════════════════════════════════════════════════════════════════════════
-# DEPENDENCIAS PRINCIPALES
+# [LOG][03 - DEPENDENCIAS DE PRODUCCIÓN]
+# Cada grupo está segmentado por responsabilidad para aislar fallos de build,
+# compatibilidad con AGP 9 (Built-in Kotlin) y políticas de Google Play.
 # ═══════════════════════════════════════════════════════════════════════════
-
 dependencies:
   flutter:
     sdk: flutter
+
+  # --- [LOG][03.A - INTERNACIONALIZACIÓN (l10n)] ---
+  # Requiere `generate: true` en la sección `flutter:` y archivos `.arb`
+  # válidos en `lib/l10n/`. Regenerar tras cambios: flutter gen-l10n
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.2
 
-  # --- UI Y DISEÑO ---
+  # --- [LOG][03.B - UI, ICONOS Y ANIMACIONES] ---
   cupertino_icons: ^1.0.9
   flutter_svg: ^2.0.17
   shimmer: ^3.0.0
   flutter_staggered_animations: ^1.1.1
 
-  # --- BACKEND Y RED ---
+  # --- [LOG][03.C - BACKEND POCKETBASE, RED Y ALMACENAMIENTO] ---
   pocketbase: ^0.24.0+1
   http: ^1.4.0
   http_parser: ^4.1.2
   shared_preferences: ^2.5.3
   path_provider: ^2.1.5
 
-  # --- GESTION DE ESTADO ---
+  # --- [LOG][03.D - GESTIÓN DE ESTADO] ---
   provider: ^6.1.4
 
-  # --- AUTENTICACIÓN Y ENLACES (OAuth) ---
-  # [LOG] Paquete oficial para abrir pestañas seguras (Custom Tabs en Android, 
-  # Safari en iOS). Necesario para el flujo OAuth2 de Google y Apple.
+  # --- [LOG][03.E - AUTENTICACIÓN OAUTH Y NAVEGACIÓN EXTERNA] ---
+  # flutter_custom_tabs maneja Custom Tabs (Android) / Safari VC (iOS) para OAuth2.
+  # url_launcher queda para enlaces externos (términos, privacidad, eliminación).
   flutter_custom_tabs: ^2.2.0
-  # [LOG] Mantenemos url_launcher como fallback y para la página de eliminación de cuenta.
   url_launcher: ^6.3.2
 
-  # --- REPRODUCCION DE VIDEO ---
+  # --- [LOG][03.F - REPRODUCCIÓN DE VIDEO] ---
   video_player: ^2.13.0
   chewie: ^1.13.1
 
-  # --- SELECCION DE ARCHIVOS (Conforme a Políticas de Google Play) ---
-  # [LOG] Se usa image_picker (Photo Picker nativo) para evitar rechazos por 
-  # permisos excesivos de almacenamiento en Android 13+.
+  # --- [LOG][03.G - SELECCIÓN DE ARCHIVOS (POLÍTICAS GOOGLE PLAY)] ---
+  # Photo Picker nativo (`image_picker`) evita permisos amplios de medios.
   image_picker: ^1.2.3
 
-  # --- CAPTURA Y COMPRESION DE VIDEO ---
+  # --- [LOG][03.H - CAPTURA Y COMPRESIÓN DE VIDEO] ---
+  # [LOG][CAMBIOS] Se reemplazó `video_compress` (incompatible con AGP 9)
+  # por `v_video_compressor`, que es el paquete sucesor mantenido y con
+  # soporte para Built-in Kotlin.
+  # API casi idéntica. Busca y reemplaza las importaciones en tu código:
+  #   - import 'package:video_compress/video_compress.dart';
+  #   + import 'package:v_video_compressor/v_video_compressor.dart';
   camera: ^0.12.0+3
-  video_compress: ^3.1.4
+  v_video_compressor: ^2.2.2
 
-  # --- UTILIDADES ---
+  # --- [LOG][03.I - UTILIDADES CRIPTOGRÁFICAS, MIME Y RUTAS] ---
   mime: ^2.0.0
   path: ^1.9.1
   crypto: ^3.0.6
   uuid: ^4.5.1
 
-  # --- COMPARTIR ---
-  share_plus: ^10.1.4
+  # --- [LOG][03.J - COMPARTIR CONTENIDO] ---
+  share_plus: ^13.3.1
 
-  # --- CACHE Y REDES ---
+  # --- [LOG][03.K - CACHÉ DE RED E IMÁGENES] ---
   flutter_cache_manager: ^3.4.1
   cached_network_image: ^3.4.1
 
-  # --- VISIBILIDAD Y REPRODUCCION AUTOMATICA ---
+  # --- [LOG][03.L - VISIBILIDAD EN FEED / REPRODUCCIÓN] ---
   visibility_detector: ^0.4.0+2
 
-  # --- INFORMACION DE LA APP ---
-  package_info_plus: ^8.3.1
+  # --- [LOG][03.M - METADATOS DE COMPILACIÓN] ---
+  package_info_plus: ^10.2.2
 
-  # --- ALMACENAMIENTO SEGURO ---
-  # [LOG] Para guardar tokens de sesión de forma encriptada (AES en Android).
-  flutter_secure_storage: ^9.2.4
+  # --- [LOG][03.N - ALMACENAMIENTO SEGURO DE CREDENCIALES] ---
+  # [LOG][FIX] Se cambió '11.2.0' por '^11.2.0' para permitir parches.
+  flutter_secure_storage: ^11.2.0
 
-  # --- MONETIZACIÓN (AdMob) ---
-  # [LOG] Versión 9.x: Requerida para las políticas modernas de UMP y 
-  # compatibilidad con Java 17 / Kotlin 2.4.0.
+  # --- [LOG][03.O - MONETIZACIÓN (ADMOB / UMP)] ---
   google_mobile_ads: ^9.2.0
 
-  # --- WEBVIEW (para EULA y políticas) ---
+  # --- [LOG][03.P - WEBVIEW (EULA, TÉRMINOS Y PRIVACIDAD)] ---
   webview_flutter: ^4.10.0
 
-  # --- FIREBASE (Analytics, Core) ---
-  # [LOG] Alineados con el BoM de FlutterFire. Necesarios para la analítica 
-  # silenciosa y el Consent Mode (UMP).
-  firebase_core: ^5.1.0
-  firebase_analytics: ^13.0.1
+  # --- [LOG][03.Q - TELEMETRÍA Y ANALÍTICA (FIREBASE)] ---
+  firebase_core: ^5.2.0
+  firebase_analytics: ^13.1.0
 
 # ═══════════════════════════════════════════════════════════════════════════
-# DEPENDENCIAS DE DESARROLLO
+# [LOG][04 - DEPENDENCIAS DE DESARROLLO Y GENERACIÓN DE CÓDIGO]
+# Herramientas ejecutadas en tiempo de desarrollo/build (no van al runtime):
+# - Análisis estático: flutter analyze
+# - Codegen: dart run build_runner build --delete-conflicting-outputs
+# - Íconos y splash: dart run flutter_launcher_icons / flutter_native_splash:create
 # ═══════════════════════════════════════════════════════════════════════════
-
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -123,22 +131,23 @@ dev_dependencies:
   mockito: ^5.4.5
 
 # ═══════════════════════════════════════════════════════════════════════════
-# CONFIGURACION DE FLUTTER
+# [LOG][05 - CONFIGURACIÓN DE FLUTTER Y RECURSOS ESTÁTICOS]
+# - `generate: true` habilita la generación automática de AppLocalizations.
+# - `assets:` debe indentar cada entrada con 2 espacios debajo de `assets:`.
 # ═══════════════════════════════════════════════════════════════════════════
-
 flutter:
   generate: true
   uses-material-design: true
 
-  # --- ASSETS ---
   assets:
     - assets/images/
-    - assets/fonts/
 
 # ═══════════════════════════════════════════════════════════════════════════
-# ICONOS DE LA APP
+# [LOG][06 - GENERACIÓN DE ÍCONOS DE LANZAMIENTO]
+# Verifica que existan assets/images/app_logo.png y
+# assets/images/app_logo_foreground.png antes de correr:
+# dart run flutter_launcher_icons
 # ═══════════════════════════════════════════════════════════════════════════
-
 flutter_launcher_icons:
   android: true
   ios: true
@@ -148,9 +157,10 @@ flutter_launcher_icons:
   adaptive_icon_foreground: "assets/images/app_logo_foreground.png"
 
 # ═══════════════════════════════════════════════════════════════════════════
-# PANTALLA DE CARGA (SPLASH SCREEN)
+# [LOG][07 - PANTALLA DE CARGA INICIAL (NATIVE SPLASH)]
+# Regenera el splash nativo tras cambios de color o logo con:
+# dart run flutter_native_splash:create
 # ═══════════════════════════════════════════════════════════════════════════
-
 flutter_native_splash:
   color: "#1A1A2E"
   image: assets/images/app_logo.png
