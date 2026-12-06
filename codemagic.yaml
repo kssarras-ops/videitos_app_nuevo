@@ -92,6 +92,22 @@ workflows:
       groups:
         - firebase_credentials
     scripts:
+      # [LOG] Genera el archivo Generated.xcconfig necesario para Xcode
+      - name: Prepare Flutter iOS Build Files
+        script: |
+          echo "🛠️ [LOG] Generando archivos de configuración de Flutter para iOS..."
+          flutter clean
+          flutter pub get
+          flutter build ios --config-only
+          
+          # [LOG] Verificación: Asegurarse de que el archivo se ha creado
+          if [ -f "ios/Flutter/Generated.xcconfig" ]; then
+            echo "✅ [LOG] Generated.xcconfig creado correctamente."
+          else
+            echo "❌ [LOG] Error: Generated.xcconfig no se encontró después de la preparación."
+            exit 1
+          fi
+
       - name: Fetch signing files
         script: |
           echo "📜 [LOG] Obteniendo perfil de aprovisionamiento para cl.videitos.app..."
@@ -115,10 +131,7 @@ workflows:
             echo "❌ [LOG] Error fatal: No se pudo crear el archivo de Firebase."
             exit 1
           fi
-      - name: Get Flutter packages
-        script: flutter packages pub get
-      # ⛔ PASO ELIMINADO: Install CocoaPods dependencies
-      # Flutter ejecutará `pod install` automáticamente en el siguiente paso.
+      # ⛔ PASO ELIMINADO: Install CocoaPods dependencies (Flutter lo hará internamente)
       - name: Build iOS IPA
         script: flutter build ipa --release
     artifacts:
