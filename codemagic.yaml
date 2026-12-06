@@ -16,41 +16,36 @@ workflows:
       android_signing:
         - videitos_keystore
     scripts:
-      - name: Show environment details
-        script: |
-          echo "📋 [LOG] Flutter version: $(flutter --version)"
-          echo "📋 [LOG] Java version: $(java -version 2>&1)"
+      # [LOG] Inyectar Firebase PRIMERO
       - name: Inject Firebase Configuration
         script: |
-          echo "🔐 [LOG] Recreando lib/firebase_options.dart..."
+          echo "🔐 [LOG] Inyectando lib/firebase_options.dart desde variable de entorno..."
           echo "$FIREBASE_OPTIONS_DART" > $CM_BUILD_DIR/lib/firebase_options.dart
-          if [ -f "$CM_BUILD_DIR/lib/firebase_options.dart" ]; then
-            echo "✅ [LOG] Archivo de Firebase creado."
-          else
-            echo "❌ [LOG] Error fatal: No se pudo crear el archivo de Firebase."
+          
+          # [LOG] Verificación estricta del contenido
+          if [ ! -s "$CM_BUILD_DIR/lib/firebase_options.dart" ]; then
+            echo "❌ [LOG] Error fatal: El archivo firebase_options.dart está vacío. Verifica la variable FIREBASE_OPTIONS_DART."
             exit 1
           fi
+          if ! grep -q "DefaultFirebaseOptions" "$CM_BUILD_DIR/lib/firebase_options.dart"; then
+            echo "❌ [LOG] Error fatal: El archivo no contiene la clase DefaultFirebaseOptions. Revisa el contenido de la variable."
+            exit 1
+          fi
+          echo "✅ [LOG] Archivo firebase_options.dart creado y verificado."
       - name: Ensure AGP compatibility
         script: |
           echo "🔧 [LOG] Verificando compatibilidad de AGP..."
           if ! grep -q "android.newDsl=false" android/gradle.properties; then
             echo "android.newDsl=false" >> android/gradle.properties
-            echo "✅ [LOG] android.newDsl=false inyectado."
-          else
-            echo "✅ [LOG] android.newDsl=false ya presente."
           fi
       - name: Clean Gradle cache
         script: |
           echo "🧹 [LOG] Limpiando caché de Gradle..."
           cd android && ./gradlew clean && cd ..
       - name: Get Flutter packages
-        script: |
-          echo "📦 [LOG] Descargando paquetes de Flutter..."
-          flutter packages pub get
+        script: flutter packages pub get
       - name: Build AAB with Flutter
-        script: |
-          echo "🚀 [LOG] Compilando App Bundle de Android..."
-          flutter build appbundle --release
+        script: flutter build appbundle --release
     artifacts:
       - build/**/outputs/**/*.aab
     publishing:
@@ -76,9 +71,7 @@ workflows:
           echo "🔐 [LOG] Inyectando firebase_options.dart para Xcode..."
           echo "$FIREBASE_OPTIONS_DART" > $CM_BUILD_DIR/lib/firebase_options.dart
       - name: Keep machine alive for VNC
-        script: |
-          echo "✅ [LOG] Máquina Mac encendida. Tienes 1 hora para VNC."
-          sleep 3600
+        script: sleep 3600
 
   # 3. IOS RELEASE WORKFLOW (FIRMA AUTOMÁTICA Y TESTFLIGHT)
   ios-release-workflow:
@@ -92,65 +85,55 @@ workflows:
       groups:
         - firebase_credentials
     scripts:
-      # [LOG] PASO CRÍTICO: Asegura que los archivos de configuración de Flutter existan.
-      - name: Ensure Flutter xcconfig files exist
-        script: |
-          echo "🛠️ [LOG] Verificando archivos de configuración de Flutter para iOS..."
-          flutter clean
-          flutter pub get
-
-          # [LOG] Generar Generated.xcconfig con el comando de Flutter
-          flutter build ios --config-only
-
-          # [LOG] Verificar y reparar Release.xcconfig y Debug.xcconfig
-          IOS_FLUTTER_DIR="ios/Flutter"
-          if [ ! -f "$IOS_FLUTTER_DIR/Release.xcconfig" ]; then
-            echo "⚠️ [LOG] Release.xcconfig no encontrado. Creándolo..."
-            echo '#include "Generated.xcconfig"' > "$IOS_FLUTTER_DIR/Release.xcconfig"
-          elif ! grep -q 'Generated.xcconfig' "$IOS_FLUTTER_DIR/Release.xcconfig"; then
-            echo "⚠️ [LOG] Release.xcconfig no incluye Generated.xcconfig. Reparando..."
-            echo '#include "Generated.xcconfig"' >> "$IOS_FLUTTER_DIR/Release.xcconfig"
-          fi
-
-          if [ ! -f "$IOS_FLUTTER_DIR/Debug.xcconfig" ]; then
-            echo "⚠️ [LOG] Debug.xcconfig no encontrado. Creándolo..."
-            echo '#include "Generated.xcconfig"' > "$IOS_FLUTTER_DIR/Debug.xcconfig"
-          elif ! grep -q 'Generated.xcconfig' "$IOS_FLUTTER_DIR/Debug.xcconfig"; then
-            echo "⚠️ [LOG] Debug.xcconfig no incluye Generated.xcconfig. Reparando..."
-            echo '#include "Generated.xcconfig"' >> "$IOS_FLUTTER_DIR/Debug.xcconfig"
-          fi
-
-          # [LOG] Verificación final
-          if [ -f "$IOS_FLUTTER_DIR/Generated.xcconfig" ]; then
-            echo "✅ [LOG] Generated.xcconfig existe."
-          else
-            echo "❌ [LOG] Error fatal: Generated.xcconfig no se generó."
-            exit 1
-          fi
-
-      - name: Fetch signing files
-        script: |
-          echo "📜 [LOG] Obteniendo perfil de aprovisionamiento para cl.videitos.app..."
-          app-store-connect fetch-signing-files "cl.videitos.app" --type IOS_APP_STORE --create
-      - name: Set up keychain and certificates
-        script: |
-          echo "🔐 [LOG] Inicializando llavero e instalando certificados..."
-          keychain initialize
-          keychain add-certificates
-      - name: Use Xcode profiles
-        script: |
-          echo "⚙️ [LOG] Aplicando perfiles de aprovisionamiento al proyecto Xcode..."
-          xcode-project use-profiles --project ios/Runner.xcodeproj --archive-method app-store
+      # [LOG] 1. Inyectar Firebase PRIMERO (crítico para que el código Dart compile)
       - name: Inject Firebase Configuration
         script: |
           echo "🔐 [LOG] Inyectando firebase_options.dart..."
           echo "$FIREBASE_OPTIONS_DART" > $CM_BUILD_DIR/lib/firebase_options.dart
-          if [ -f "$CM_BUILD_DIR/lib/firebase_options.dart" ]; then
-            echo "✅ [LOG] Archivo de Firebase creado."
-          else
-            echo "❌ [LOG] Error fatal: No se pudo crear el archivo de Firebase."
+          
+          # [LOG] Verificación estricta
+          if [ ! -s "$CM_BUILD_DIR/lib/firebase_options.dart" ]; then
+            echo "❌ [LOG] Error fatal: El archivo firebase_options.dart está vacío. Verifica la variable FIREBASE_OPTIONS_DART."
             exit 1
           fi
+          if ! grep -q "DefaultFirebaseOptions" "$CM_BUILD_DIR/lib/firebase_options.dart"; then
+            echo "❌ [LOG] Error fatal: El archivo no contiene la clase DefaultFirebaseOptions."
+            exit 1
+          fi
+          echo "✅ [LOG] Archivo firebase_options.dart creado y verificado."
+
+      # [LOG] 2. Preparar archivos de configuración de Flutter
+      - name: Prepare Flutter iOS Build Files
+        script: |
+          echo "🛠️ [LOG] Generando archivos de configuración de Flutter..."
+          flutter clean
+          flutter pub get
+          flutter build ios --config-only
+
+          IOS_FLUTTER_DIR="ios/Flutter"
+          if [ ! -f "$IOS_FLUTTER_DIR/Release.xcconfig" ]; then
+            echo '#include "Generated.xcconfig"' > "$IOS_FLUTTER_DIR/Release.xcconfig"
+          elif ! grep -q 'Generated.xcconfig' "$IOS_FLUTTER_DIR/Release.xcconfig"; then
+            echo '#include "Generated.xcconfig"' >> "$IOS_FLUTTER_DIR/Release.xcconfig"
+          fi
+          if [ ! -f "$IOS_FLUTTER_DIR/Debug.xcconfig" ]; then
+            echo '#include "Generated.xcconfig"' > "$IOS_FLUTTER_DIR/Debug.xcconfig"
+          elif ! grep -q 'Generated.xcconfig' "$IOS_FLUTTER_DIR/Debug.xcconfig"; then
+            echo '#include "Generated.xcconfig"' >> "$IOS_FLUTTER_DIR/Debug.xcconfig"
+          fi
+          echo "✅ [LOG] Archivos xcconfig preparados."
+
+      # [LOG] 3. Firma automática
+      - name: Fetch signing files
+        script: app-store-connect fetch-signing-files "cl.videitos.app" --type IOS_APP_STORE --create
+      - name: Set up keychain and certificates
+        script: |
+          keychain initialize
+          keychain add-certificates
+      - name: Use Xcode profiles
+        script: xcode-project use-profiles --project ios/Runner.xcodeproj --archive-method app-store
+
+      # [LOG] 4. Compilar
       - name: Build iOS IPA
         script: flutter build ipa --release
     artifacts:
