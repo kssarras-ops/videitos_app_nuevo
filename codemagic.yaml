@@ -19,7 +19,7 @@ workflows:
       android_signing:
         - videitos_keystore
     
-    # [LOG] Caché a nivel de workflow (no dentro de environment)
+    # [LOG] Caché correctamente ubicado (al mismo nivel que environment)
     cache:
       cache_paths:
         - $HOME/.pub-cache
