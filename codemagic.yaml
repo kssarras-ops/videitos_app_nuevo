@@ -19,7 +19,6 @@ workflows:
       android_signing:
         - videitos_keystore
     
-    # [LOG] Caché correctamente ubicado (al mismo nivel que environment)
     cache:
       cache_paths:
         - $HOME/.pub-cache
@@ -135,7 +134,60 @@ workflows:
           fi
           echo "✅ [LOG][iOS] Archivo creado y verificado."
 
-      # [LOG] 2. Preparar archivos de configuración
+      # [LOG] 2. Asegurar que el Podfile existe
+      - name: Ensure Podfile exists
+        script: |
+          echo "🔧 [LOG][iOS] Verificando la existencia del Podfile..."
+          if [ ! -f "ios/Podfile" ]; then
+            echo "⚠️ [LOG][iOS] Podfile no encontrado. Creando uno estándar..."
+            cat > ios/Podfile << 'EOF'
+          # Uncomment this line to define a global platform for your project
+          # platform :ios, '12.0'
+
+          # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
+          ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+
+          project 'Runner', {
+            'Debug' => :debug,
+            'Profile' => :release,
+            'Release' => :release,
+          }
+
+          def flutter_root
+            generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
+            unless File.exist?(generated_xcode_build_settings_path)
+              raise "#{generated_xcode_build_settings_path} must exist. If you're running pod install manually, make sure flutter pub get is executed first"
+            end
+
+            File.foreach(generated_xcode_build_settings_path) do |line|
+              matches = line.match(/FLUTTER_ROOT\=(.*)/)
+              return matches[1].strip if matches
+            end
+            raise "FLUTTER_ROOT not found in #{generated_xcode_build_settings_path}. Try deleting Generated.xcconfig, then run flutter pub get"
+          end
+
+          require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+
+          flutter_ios_podfile_setup
+
+          target 'Runner' do
+            use_frameworks!
+
+            flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+          end
+
+          post_install do |installer|
+            installer.pods_project.targets.each do |target|
+              flutter_additional_ios_build_settings(target)
+            end
+          end
+          EOF
+            echo "✅ [LOG][iOS] Podfile creado."
+          else
+            echo "✅ [LOG][iOS] Podfile ya existe."
+          fi
+
+      # [LOG] 3. Preparar archivos de configuración
       - name: Prepare Flutter iOS Build Files
         script: |
           echo "🛠️ [LOG][iOS] Preparando archivos de configuración..."
@@ -146,13 +198,23 @@ workflows:
           echo "⚙️ [LOG][iOS] Generando archivos .xcconfig..."
           flutter build ios --config-only
 
+          # [LOG] Forzar la creación/sobrescritura de los archivos .xcconfig
+          echo '#include "Generated.xcconfig"' > "ios/Flutter/Release.xcconfig"
+          echo '#include "Generated.xcconfig"' > "ios/Flutter/Debug.xcconfig"
+          
           if [ ! -f "ios/Flutter/Generated.xcconfig" ]; then
             echo "❌ [LOG][iOS] Error fatal: Generated.xcconfig no se generó."
             exit 1
           fi
-          echo "✅ [LOG][iOS] Generated.xcconfig listo."
+          echo "✅ [LOG][iOS] Archivos .xcconfig preparados y verificados."
 
-      # [LOG] 3. Firma automática
+      # [LOG] 4. Instalar CocoaPods manualmente
+      - name: Install CocoaPods dependencies
+        script: |
+          echo "🍫 [LOG][iOS] Ejecutando pod install manualmente..."
+          cd ios && pod install --repo-update
+
+      # [LOG] 5. Firma automática
       - name: Fetch signing files
         script: |
           echo "📜 [LOG][iOS] Obteniendo perfiles de aprovisionamiento..."
@@ -169,7 +231,7 @@ workflows:
           echo "⚙️ [LOG][iOS] Aplicando perfiles al proyecto Xcode..."
           xcode-project use-profiles --project ios/Runner.xcodeproj --archive-method app-store
 
-      # [LOG] 4. Compilar
+      # [LOG] 6. Compilar
       - name: Build iOS IPA
         script: |
           echo "🚀 [LOG][iOS] Compilando IPA de producción..."
