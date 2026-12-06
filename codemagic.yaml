@@ -92,19 +92,39 @@ workflows:
       groups:
         - firebase_credentials
     scripts:
-      # [LOG] Genera el archivo Generated.xcconfig necesario para Xcode
-      - name: Prepare Flutter iOS Build Files
+      # [LOG] PASO CRÍTICO: Asegura que los archivos de configuración de Flutter existan.
+      - name: Ensure Flutter xcconfig files exist
         script: |
-          echo "🛠️ [LOG] Generando archivos de configuración de Flutter para iOS..."
+          echo "🛠️ [LOG] Verificando archivos de configuración de Flutter para iOS..."
           flutter clean
           flutter pub get
+
+          # [LOG] Generar Generated.xcconfig con el comando de Flutter
           flutter build ios --config-only
-          
-          # [LOG] Verificación: Asegurarse de que el archivo se ha creado
-          if [ -f "ios/Flutter/Generated.xcconfig" ]; then
-            echo "✅ [LOG] Generated.xcconfig creado correctamente."
+
+          # [LOG] Verificar y reparar Release.xcconfig y Debug.xcconfig
+          IOS_FLUTTER_DIR="ios/Flutter"
+          if [ ! -f "$IOS_FLUTTER_DIR/Release.xcconfig" ]; then
+            echo "⚠️ [LOG] Release.xcconfig no encontrado. Creándolo..."
+            echo '#include "Generated.xcconfig"' > "$IOS_FLUTTER_DIR/Release.xcconfig"
+          elif ! grep -q 'Generated.xcconfig' "$IOS_FLUTTER_DIR/Release.xcconfig"; then
+            echo "⚠️ [LOG] Release.xcconfig no incluye Generated.xcconfig. Reparando..."
+            echo '#include "Generated.xcconfig"' >> "$IOS_FLUTTER_DIR/Release.xcconfig"
+          fi
+
+          if [ ! -f "$IOS_FLUTTER_DIR/Debug.xcconfig" ]; then
+            echo "⚠️ [LOG] Debug.xcconfig no encontrado. Creándolo..."
+            echo '#include "Generated.xcconfig"' > "$IOS_FLUTTER_DIR/Debug.xcconfig"
+          elif ! grep -q 'Generated.xcconfig' "$IOS_FLUTTER_DIR/Debug.xcconfig"; then
+            echo "⚠️ [LOG] Debug.xcconfig no incluye Generated.xcconfig. Reparando..."
+            echo '#include "Generated.xcconfig"' >> "$IOS_FLUTTER_DIR/Debug.xcconfig"
+          fi
+
+          # [LOG] Verificación final
+          if [ -f "$IOS_FLUTTER_DIR/Generated.xcconfig" ]; then
+            echo "✅ [LOG] Generated.xcconfig existe."
           else
-            echo "❌ [LOG] Error: Generated.xcconfig no se encontró después de la preparación."
+            echo "❌ [LOG] Error fatal: Generated.xcconfig no se generó."
             exit 1
           fi
 
@@ -131,7 +151,6 @@ workflows:
             echo "❌ [LOG] Error fatal: No se pudo crear el archivo de Firebase."
             exit 1
           fi
-      # ⛔ PASO ELIMINADO: Install CocoaPods dependencies (Flutter lo hará internamente)
       - name: Build iOS IPA
         script: flutter build ipa --release
     artifacts:
