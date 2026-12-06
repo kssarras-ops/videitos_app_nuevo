@@ -12,19 +12,19 @@ workflows:
     max_build_duration: 90
     environment:
       flutter: 3.50.0
-      xcode: latest
       groups:
         - firebase_credentials
       vars:
         EMAIL_RECIPIENT: "kssarras@gmail.com"
       android_signing:
         - videitos_keystore
-      # [LOG] Caché para acelerar futuras compilaciones
-      cache:
-        cache_paths:
-          - $HOME/.pub-cache
-          - $HOME/.gradle/caches
-          - $HOME/.gradle/wrapper
+    
+    # [LOG] Caché a nivel de workflow (no dentro de environment)
+    cache:
+      cache_paths:
+        - $HOME/.pub-cache
+        - $HOME/.gradle/caches
+        - $HOME/.gradle/wrapper
 
     scripts:
       - name: Inject Firebase Configuration
@@ -85,12 +85,12 @@ workflows:
     max_build_duration: 60
     environment:
       flutter: 3.50.0
-      xcode: latest
       groups:
         - firebase_credentials
-      cache:
-        cache_paths:
-          - $HOME/.pub-cache
+
+    cache:
+      cache_paths:
+        - $HOME/.pub-cache
 
     scripts:
       - name: Inject Firebase Configuration
@@ -114,14 +114,13 @@ workflows:
       app_store_connect: Codemagic-v2
     environment:
       flutter: 3.50.0
-      xcode: latest
       groups:
         - firebase_credentials
-      cache:
-        cache_paths:
-          - $HOME/.pub-cache
-          - $HOME/Library/Caches/CocoaPods
-          - ios/Pods
+
+    cache:
+      cache_paths:
+        - $HOME/.pub-cache
+        - $HOME/Library/Caches/CocoaPods
 
     scripts:
       # [LOG] 1. Inyectar Firebase
