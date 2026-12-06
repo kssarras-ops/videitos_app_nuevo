@@ -9,7 +9,7 @@ publish_to: 'none'
 # - Al subir de versión, actualiza tanto el SemVer como el build number (+N).
 # - Verificación: flutter build appbundle --release
 # ═══════════════════════════════════════════════════════════════════════════
-version: 7.0.4+1000004
+version: 7.0.4+1000005
 
 # ═══════════════════════════════════════════════════════════════════════════
 # [LOG][02 - ENTORNO DART & FLUTTER SDK]
