@@ -31,9 +31,8 @@
 		<!-- ═══════════════════════════════════════════════════════════════════
 		     2. DEEP LINK PARA OAUTH2 (Google y Apple Login)
 		     ═══════════════════════════════════════════════════════════════════ -->
-		<!-- [LOG][CRÍTICO] Permite que el navegador SafariView capture la 
-		     redirección de Google y la devuelva a tu aplicación. El esquema
-		     DEBE COINCIDIR con el package name (cl.videitos.app). -->
+		<!-- [LOG][CRÍTICO] Permite que SafariView capture la redirección de Google 
+		     y la devuelva a la aplicación. El esquema DEBE COINCIDIR con el Bundle ID. -->
 		<key>CFBundleURLTypes</key>
 		<array>
 			<dict>
@@ -64,21 +63,25 @@
 		<string>Videitos necesita permiso para guardar videos editados en tu galería.</string>
 
 		<!-- ═══════════════════════════════════════════════════════════════════
-		     4. CONFIGURACIÓN DE INTERFAZ (UI)
+		     4. CONFIGURACIÓN DE INTERFAZ (UI) Y ORIENTACIONES
 		     ═══════════════════════════════════════════════════════════════════ -->
-		<!-- [LOG] Bloqueo de orientación a solo vertical (Portrait) para 
-		     coincidir con la configuración de SystemChrome en main.dart. -->
+		<!-- [LOG] iPhone: Solo vertical (Portrait) para coincidir con SystemChrome. -->
 		<key>UISupportedInterfaceOrientations</key>
 		<array>
 			<string>UIInterfaceOrientationPortrait</string>
 		</array>
+
+		<!-- [LOG][CRÍTICO] iPad: Apple EXIGE las 4 orientaciones para soportar 
+		     Multitasking (Split View). Este fue el motivo del error ITMS-90474. -->
 		<key>UISupportedInterfaceOrientations~ipad</key>
 		<array>
 			<string>UIInterfaceOrientationPortrait</string>
 			<string>UIInterfaceOrientationPortraitUpsideDown</string>
+			<string>UIInterfaceOrientationLandscapeLeft</string>
+			<string>UIInterfaceOrientationLandscapeRight</string>
 		</array>
 
-		<!-- [LOG] Configuración de barra de estado (oculta el reloj/batería si es necesario) -->
+		<!-- [LOG] Configuración de barra de estado -->
 		<key>UIStatusBarHidden</key>
 		<false/>
 		<key>UIViewControllerBasedStatusBarAppearance</key>
