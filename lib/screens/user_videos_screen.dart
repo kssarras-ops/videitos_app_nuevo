@@ -1,7 +1,8 @@
 // lib/screens/user_videos_screen.dart
 // Versión Definitiva — Gestión Inteligente de Memoria (Fix OOM) y Paginación
-// Optimizada para Android 15 y con logs detallados.
+// Optimizada para Android 15 y con logs forenses detallados.
 
+import 'dart:async';
 import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
@@ -24,6 +25,9 @@ class _UserVideosScreenState extends State<UserVideosScreen> {
   int _currentPage = 1;
   final ScrollController _scrollController = ScrollController();
 
+  // [LOG] Debounce para evitar múltiples peticiones en scroll rápido
+  Timer? _scrollDebounce;
+
   @override
   void initState() {
     super.initState();
@@ -34,24 +38,28 @@ class _UserVideosScreenState extends State<UserVideosScreen> {
 
   @override
   void dispose() {
+    _scrollDebounce?.cancel();
     _scrollController.removeListener(_scrollListener);
     _scrollController.dispose();
     super.dispose();
   }
 
   void _scrollListener() {
-    if (_scrollController.position.pixels >=
-        _scrollController.position.maxScrollExtent - 500) {
-      if (!_loadingMore && !_loading) {
-        _log('scrollListener', 'Cerca del final. Cargando más videos...');
-        _loadUserVideos();
+    if (_scrollDebounce?.isActive ?? false) _scrollDebounce!.cancel();
+    _scrollDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (_scrollController.position.pixels >=
+          _scrollController.position.maxScrollExtent - 500) {
+        if (!_loadingMore && !_loading) {
+          _log('scrollListener', 'Cerca del final. Cargando más videos...');
+          _loadUserVideos();
+        }
       }
-    }
+    });
   }
 
-  // ─── [LOG] LOGS ESTRUCTURADOS ──────────────────────────────────
+  // ─── [LOG] LOGS FORENSES ────────────────────────────────────────
   void _log(String tag, String message) =>
-      debugPrint('🎬 [UserVideosScreen][$tag] $message');
+      debugPrint('🩺 [UserVideosScreen][$tag] $message');
   void _logError(String tag, String message, [Object? error]) {
     debugPrint('❌ [UserVideosScreen][$tag] $message');
     if (error != null) debugPrint('   → error: $error');
@@ -62,7 +70,7 @@ class _UserVideosScreenState extends State<UserVideosScreen> {
     final userId = _pb.currentUserId;
     if (userId == null) {
       _logError('_loadUserVideos', 'Usuario no autenticado.');
-      setState(() => _loading = false);
+      if (mounted) setState(() => _loading = false);
       return;
     }
 
@@ -99,7 +107,8 @@ class _UserVideosScreenState extends State<UserVideosScreen> {
       }
       _log('_loadUserVideos',
           '✅ Cargados ${result.items.length} videos. Total en memoria: ${_records.length}');
-    } catch (e, stack) {
+    } catch (e) {
+      // [LOG FORENSE] Eliminado 'stack' porque no se usaba y generaba warning.
       _logError('_loadUserVideos', 'Error al cargar videos.', e);
       if (mounted) {
         setState(() {
@@ -212,11 +221,12 @@ class _VideoCardState extends State<_VideoCard> {
       final videoFile = widget.record.data['archivo_video'];
       if (videoFile == null) {
         widget.logError('_initializePlayer', 'Registro sin archivo de video.');
-        if (mounted)
+        if (mounted) {
           setState(() {
             _isInitialized = true;
             _hasError = true;
           });
+        }
         return;
       }
 
@@ -253,11 +263,12 @@ class _VideoCardState extends State<_VideoCard> {
     } catch (e) {
       widget.logError(
           '_initializePlayer', 'Excepción al inicializar video.', e);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _isInitialized = true;
           _hasError = true;
         });
+      }
     }
   }
 

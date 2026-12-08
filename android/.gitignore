@@ -1,17 +1,32 @@
 # ==============================================================================
-# 🛡️ [LOG][GITIGNORE - ANDROID / FLUTTER / FIRMA / CI-CD]
+# 🛡️ [LOG][GITIGNORE - ANDROID / FLUTTER / iOS / FIRMA / CI-CD]
 # Proyecto: Videitos App (cl.videitos.app)
-# Propósito: Evitar versionar binarios generados, caches de Gradle/Kotlin/NDK,
-# rutas locales de máquina y credenciales sensibles (keystores, key.properties,
-# claves privadas y configuraciones locales de entorno).
+# Propósito: Evitar versionar binarios, caches, credenciales sensibles y
+# configuraciones locales. Garantiza que el repositorio sea seguro y ligero.
 #
-# Diagnóstico rápido desde consola:
+# Verificación:
 #   git status --ignored
-#   git ls-files | Select-String -Pattern "key\.properties|\.jks|\.keystore"
+#   git ls-files | Select-String -Pattern "key\.properties|\.jks|\.p8|keystore"
 # ==============================================================================
 
 # ──────────────────────────────────────────────────────────────────────────────
-# [LOG][01 - GRADLE WRAPPER Y CACHES LOCALES]
+# [LOG][01 - FLUTTER / DART CORE]
+# ──────────────────────────────────────────────────────────────────────────────
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+/coverage/
+.flutter-plugins
+.flutter-plugins-dependencies
+**/doc/api/
+**/ios/Flutter/.last_build_id
+app.*.symbols
+app.*.map.json
+
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG][02 - GRADLE WRAPPER Y CACHES LOCALES]
 # ──────────────────────────────────────────────────────────────────────────────
 gradle-wrapper.jar
 /.gradle
@@ -21,7 +36,7 @@ gradle-wrapper.jar
 /local.properties
 
 # ──────────────────────────────────────────────────────────────────────────────
-# [LOG][02 - CÓDIGO GENERADO Y ARTEFACTOS NATIVOS / NDK / CMAKE / KOTLIN]
+# [LOG][03 - CÓDIGO GENERADO Y ARTEFACTOS NATIVOS (NDK/CMAKE/KOTLIN)]
 # ──────────────────────────────────────────────────────────────────────────────
 GeneratedPluginRegistrant.java
 .cxx/
@@ -36,7 +51,7 @@ GeneratedPluginRegistrant.java
 **/*.hprof
 
 # ──────────────────────────────────────────────────────────────────────────────
-# [LOG][03 - IDEs (ANDROID STUDIO / INTELLIJ / VS CODE)]
+# [LOG][04 - IDEs (ANDROID STUDIO / INTELLIJ / VS CODE)]
 # ──────────────────────────────────────────────────────────────────────────────
 .idea/
 *.iml
@@ -45,9 +60,8 @@ GeneratedPluginRegistrant.java
 .DS_Store
 
 # ──────────────────────────────────────────────────────────────────────────────
-# [LOG][04 - FIRMA ANDROID Y CREDENCIALES CRÍTICAS]
-# Remember to never publicly share your keystore.
-# See https://flutter.dev/to/reference-keystore
+# [LOG][05 - FIRMA ANDROID Y CREDENCIALES CRÍTICAS]
+# ⚠️ NUNCA subas keystores o key.properties a GitHub.
 # ──────────────────────────────────────────────────────────────────────────────
 key.properties
 android/key.properties
@@ -59,11 +73,36 @@ android/key.properties
 *.p12
 *.pfx
 *.pepk
+android/keystore/
 
 # ──────────────────────────────────────────────────────────────────────────────
-# [LOG][05 - SECRETOS LOCALES Y ARCHIVOS DE ENTORNO / FIREBASE]
-# Revisa si en tu flujo local/Codemagic prefieres ignorar estos archivos y
-# inyectarlos de forma segura fuera del repositorio.
+# [LOG][06 - iOS (XCODE / COCOAPODS / FIRMA APPLE)]
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG] Dependencias de CocoaPods (se reinstalan con `pod install`).
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Flutter.framework
+ios/Flutter/Flutter.podspec
+ios/Flutter/App.framework
+ios/Runner.xcworkspace/xcuserdata/
+
+# [LOG] Archivos de configuración generados por Flutter (Codemagic los genera).
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+
+# [LOG] Credenciales de Apple (NUNCA subir).
+*.p8
+*.mobileprovision
+*.cer
+*.p12
+ios_distribution_private_key
+ios_distribution_private_key.pub
+
+# ⚠️ IMPORTANTE: NO ignorar ios/Flutter/AppFrameworkInfo.plist
+# ⚠️ IMPORTANTE: NO ignorar ios/Runner/Runner.entitlements
+
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG][07 - SECRETOS LOCALES Y ARCHIVOS DE ENTORNO / FIREBASE]
 # ──────────────────────────────────────────────────────────────────────────────
 .env
 .env.*
@@ -73,6 +112,20 @@ google-services.json
 GoogleService-Info.plist
 **/GoogleService-Info.plist
 firebase.json
-# [LOG] Claves privadas generadas para iOS (NUNCA subir a GitHub)
+
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG][08 - OTROS ARCHIVOS DE SISTEMA Y BASURA]
+# ──────────────────────────────────────────────────────────────────────────────
+*.log
+*.swp
+*.class
+*.bak
+# [LOG] Repositorio de respaldo local (NUNCA subir)
+videitos_app_nuevo_backup.git/
+
+# [LOG] Carpetas de llaves locales
+android/keystore/
+
+# [LOG] Llaves privadas de iOS
 ios_distribution_private_key
 ios_distribution_private_key.pub

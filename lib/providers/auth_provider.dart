@@ -1,20 +1,16 @@
 // lib/providers/auth_provider.dart
-// Versión definitiva - Corregida, optimizada y con logs detallados
-// Preparada para producción y extensible al futuro (OAuth Google/Apple)
+// Versión definitiva - Corregida, optimizada y con logs forenses
+// Preparada para producción y extensible al futuro (OAuth Google/Apple nativo)
 
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_custom_tabs/flutter_custom_tabs.dart';
 import 'package:pocketbase/pocketbase.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../services/api_service.dart';
 
-/// ═══════════════════════════════════════════════════════════════════════════
-/// AUTH PROVIDER — Videitos App
-/// Centraliza estado de autenticación, sesión PocketBase, flujo OAuth2
-/// (Google / extensible a Apple), recuperación de clave y trazabilidad de logs.
-/// ═══════════════════════════════════════════════════════════════════════════
 class AuthProvider with ChangeNotifier {
   bool _isLoading = false;
   String? _lastError;
@@ -22,6 +18,12 @@ class AuthProvider with ChangeNotifier {
 
   static const Color _brandToolbarColor = Color(0xFF1A1A2E);
   static const Color _safariControlTint = Color(0xFFFFFFFF);
+
+  // [LOG][CRÍTICO] CORREGIDO: Para el flujo nativo de Apple, el Redirect URI
+  // debe ser la URL del backend (PocketBase), NO el Deep Link de la app.
+  // Esto debe coincidir EXACTAMENTE con el "Return URL" configurado en Apple Developer.
+  static const String _appleRedirectUri =
+      'https://api.videitosapp.cl/api/oauth2-redirect';
 
   AuthProvider() {
     _log('constructor', 'Inicializando AuthProvider...');
@@ -34,6 +36,7 @@ class AuthProvider with ChangeNotifier {
   String? get lastError => _lastError;
   bool get isServerConfigured => ApiService.instance.isInitialized;
 
+  // ─── LOGGERS FORENSES ──────────────────────────────────────────────────────
   void _log(String tag, String message) {
     if (kDebugMode) debugPrint('🔐 [AuthProvider][$tag] $message');
   }
@@ -67,10 +70,8 @@ class AuthProvider with ChangeNotifier {
       _authSubscription =
           ApiService.instance.pb.authStore.onChange.listen((event) {
         final bool isAuth = event.token.isNotEmpty;
-        _log(
-          'authStore',
-          'Evento AuthStore recibido — autenticado: $isAuth, tieneModelo: ${event.model != null}',
-        );
+        _log('authStore',
+            'Evento AuthStore — autenticado: $isAuth, modelo: ${event.model != null}');
         notifyListeners();
       });
 
@@ -93,6 +94,8 @@ class AuthProvider with ChangeNotifier {
     _initAuthListener();
   }
 
+  // ─── LOGIN Y REGISTRO TRADICIONAL ──────────────────────────────────────────
+
   Future<void> login(String email, String password) async {
     if (_isLoading) {
       _log(
@@ -104,17 +107,23 @@ class AuthProvider with ChangeNotifier {
     _beginOperation();
 
     try {
-      await ApiService.instance.login(email, password);
+      await ApiService.instance
+          .login(email, password)
+          .timeout(const Duration(seconds: 15));
       _logSuccess('login', 'Autenticación exitosa para: $email');
+    } on TimeoutException catch (e) {
+      _lastError = 'Tiempo de espera agotado. Revisa tu conexión a internet.';
+      _logError('login', _lastError!, e);
+      rethrow;
     } on ClientException catch (e) {
-      const msg = 'Credenciales inválidas o servidor inaccesible.';
-      _lastError = msg;
-      _logError('login', '$msg (status=${e.statusCode})', e);
+      _lastError = e.response['message']?.toString() ??
+          'Credenciales inválidas o servidor inaccesible.';
+      _logError(
+          'login', 'ClientException en login (status=${e.statusCode})', e);
       rethrow;
     } catch (e, st) {
-      const msg = 'Error inesperado durante el inicio de sesión.';
-      _lastError = msg;
-      _logError('login', msg, e, st);
+      _lastError = 'Error inesperado durante el inicio de sesión: $e';
+      _logError('login', _lastError!, e, st);
       rethrow;
     } finally {
       _endOperation();
@@ -122,11 +131,8 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  Future<void> register(
-    String email,
-    String password, {
-    String? username,
-  }) async {
+  Future<void> register(String email, String password,
+      {String? username}) async {
     if (_isLoading) {
       _log('register', 'Ignorado: ya hay una operación en curso.');
       return;
@@ -141,22 +147,28 @@ class AuthProvider with ChangeNotifier {
     _beginOperation();
 
     try {
-      await ApiService.instance.register(
-        email: email,
-        password: password,
-        passwordConfirm: password,
-        name: effectiveUsername,
-      );
+      await ApiService.instance
+          .register(
+            email: email,
+            password: password,
+            passwordConfirm: password,
+            name: effectiveUsername,
+          )
+          .timeout(const Duration(seconds: 15));
       _logSuccess('register', 'Cuenta creada y sesión iniciada para: $email');
+    } on TimeoutException catch (e) {
+      _lastError = 'Tiempo de espera agotado al registrar la cuenta.';
+      _logError('register', _lastError!, e);
+      rethrow;
     } on ClientException catch (e) {
-      const msg = 'El correo ya está en uso o los datos son inválidos.';
-      _lastError = msg;
-      _logError('register', '$msg (status=${e.statusCode})', e);
+      _lastError = e.response['message']?.toString() ??
+          'El correo ya está en uso o los datos son inválidos.';
+      _logError('register',
+          'ClientException en registro (status=${e.statusCode})', e);
       rethrow;
     } catch (e, st) {
-      const msg = 'Error inesperado durante el registro.';
-      _lastError = msg;
-      _logError('register', msg, e, st);
+      _lastError = 'Error inesperado durante el registro: $e';
+      _logError('register', _lastError!, e, st);
       rethrow;
     } finally {
       _endOperation();
@@ -176,9 +188,8 @@ class AuthProvider with ChangeNotifier {
     }
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  // OAUTH2: FLUJO COMPARTIDO (GOOGLE / EXTENSIBLE A APPLE)
-  // ─────────────────────────────────────────────────────────────────────────
+  // ─── OAUTH2: FLUJO WEB (GOOGLE) ────────────────────────────────────────────
+
   Future<void> _launchOAuthTab(String providerName, Uri authUri) async {
     _log('_launchOAuthTab',
         '[$providerName] Preparando pestaña segura para URI: $authUri');
@@ -192,9 +203,8 @@ class AuthProvider with ChangeNotifier {
     await launchUrl(
       authUri,
       customTabsOptions: CustomTabsOptions(
-        colorSchemes: CustomTabsColorSchemes.defaults(
-          toolbarColor: _brandToolbarColor,
-        ),
+        colorSchemes:
+            CustomTabsColorSchemes.defaults(toolbarColor: _brandToolbarColor),
         shareState: CustomTabsShareState.on,
         urlBarHidingEnabled: true,
         showTitle: true,
@@ -226,22 +236,30 @@ class AuthProvider with ChangeNotifier {
         throw StateError('ApiService no está inicializado para OAuth2.');
       }
 
+      _log('_authenticateWithProvider',
+          '[$providerName] Esperando callback de PocketBase...');
+
       await ApiService.instance.pb.collection('users').authWithOAuth2(
         providerName,
         (url) async {
           _log('_authenticateWithProvider',
-              '[$providerName] Callback URI recibido desde PocketBase: $url');
+              '[$providerName] Callback URI recibido: $url');
           await _launchOAuthTab(providerName, url);
         },
-      );
+      ).timeout(const Duration(minutes: 2));
 
       _logSuccess('_authenticateWithProvider',
           'Login OAuth2 con $providerName completado.');
+    } on TimeoutException catch (e) {
+      _lastError =
+          'El inicio de sesión con $providerName tardó demasiado. Intenta de nuevo.';
+      _logError('_authenticateWithProvider',
+          '[$providerName] Timeout esperando el callback de OAuth.', e);
+      rethrow;
     } catch (e, st) {
-      final msg =
-          'Error al iniciar sesión con $providerName. Intenta de nuevo.';
-      _lastError = msg;
-      _logError('_authenticateWithProvider', '[$providerName] $msg', e, st);
+      _lastError = 'Error al iniciar sesión con $providerName: ${e.toString()}';
+      _logError('_authenticateWithProvider',
+          '[$providerName] Error en el flujo OAuth2.', e, st);
       rethrow;
     } finally {
       _endOperation();
@@ -252,8 +270,66 @@ class AuthProvider with ChangeNotifier {
 
   Future<void> loginWithGoogle() => _authenticateWithProvider('google');
 
-  /// Preparado para activar cuando el proveedor `apple` esté habilitado en PocketBase.
-  Future<void> loginWithApple() => _authenticateWithProvider('apple');
+  // ─── OAUTH2: FLUJO NATIVO (APPLE) ──────────────────────────────────────────
+
+  /// [LOG] Procesa el credential nativo de Apple (Face ID / Touch ID).
+  Future<void> loginWithApple(AuthorizationCredentialAppleID credential) async {
+    if (_isLoading) {
+      _log('loginWithApple', 'Ignorado: ya hay una operación en curso.');
+      return;
+    }
+
+    _log('loginWithApple', 'Iniciando autenticación con Apple (Native)...');
+    _beginOperation();
+
+    try {
+      if (!ApiService.instance.isInitialized) {
+        throw StateError('ApiService no está inicializado para Apple OAuth2.');
+      }
+
+      // [LOG] Validación forense: Verificamos que Apple realmente nos haya enviado un código.
+      if (credential.authorizationCode.isEmpty) {
+        throw ArgumentError('Apple devolvió un authorizationCode vacío.');
+      }
+
+      _log('loginWithApple',
+          'Enviando authorizationCode a PocketBase (Redirect: $_appleRedirectUri)...');
+
+      // [LOG] Utilizamos authWithOAuth2Code para el flujo nativo.
+      await ApiService.instance.pb
+          .collection('users')
+          .authWithOAuth2Code(
+            'apple',
+            credential.authorizationCode,
+            '', // codeVerifier: Apple nativo no usa PKCE de esta forma en PocketBase
+            _appleRedirectUri,
+          )
+          .timeout(const Duration(seconds: 15));
+
+      _logSuccess('loginWithApple',
+          'Login con Apple completado en PocketBase exitosamente.');
+    } on TimeoutException catch (e) {
+      _lastError = 'El inicio de sesión con Apple tardó demasiado (Timeout).';
+      _logError('loginWithApple', 'Timeout en Apple OAuth2.', e);
+      rethrow;
+    } on ClientException catch (e) {
+      // [LOG] CRÍTICO: Capturamos el error específico de PocketBase (ej. invalid_client, redirect mismatch)
+      final pbError = e.response['message'] ?? e.toString();
+      _lastError = 'PocketBase rechazó Apple Sign-In: $pbError';
+      _logError('loginWithApple',
+          'ClientException en Apple (status=${e.statusCode})', e);
+      rethrow;
+    } catch (e, st) {
+      _lastError = 'Error inesperado en el flujo de Apple: ${e.toString()}';
+      _logError('loginWithApple', 'Error en el flujo OAuth2 de Apple.', e, st);
+      rethrow;
+    } finally {
+      _endOperation();
+      _log('loginWithApple', 'Finalizado ciclo de Apple Sign-In.');
+    }
+  }
+
+  // ─── RECUPERACIÓN Y MANTENIMIENTO ─────────────────────────────────────────
 
   Future<bool> requestPasswordReset(String email) async {
     if (_isLoading) {
@@ -266,7 +342,9 @@ class AuthProvider with ChangeNotifier {
     _beginOperation();
 
     try {
-      final ok = await ApiService.instance.requestPasswordReset(email);
+      final ok = await ApiService.instance
+          .requestPasswordReset(email)
+          .timeout(const Duration(seconds: 15));
       if (ok) {
         _logSuccess('requestPasswordReset',
             'Correo de restablecimiento enviado a: $email');
@@ -275,10 +353,13 @@ class AuthProvider with ChangeNotifier {
             'El servidor indicó que no se envió correo a: $email');
       }
       return ok;
+    } on TimeoutException catch (e) {
+      _lastError = 'Tiempo de espera agotado al solicitar recuperación.';
+      _logError('requestPasswordReset', _lastError!, e);
+      return false;
     } catch (e, st) {
-      const msg = 'Error al enviar el email de recuperación.';
-      _lastError = msg;
-      _logError('requestPasswordReset', msg, e, st);
+      _lastError = 'Error al enviar el email de recuperación: $e';
+      _logError('requestPasswordReset', _lastError!, e, st);
       return false;
     } finally {
       _endOperation();
@@ -297,7 +378,9 @@ class AuthProvider with ChangeNotifier {
     _beginOperation();
 
     try {
-      final valid = await ApiService.instance.isSessionValid();
+      final valid = await ApiService.instance
+          .isSessionValid()
+          .timeout(const Duration(seconds: 10));
       if (!valid) {
         _logWarning('checkAuthStatus',
             'Sesión inválida o expirada. Cerrando sesión local...');

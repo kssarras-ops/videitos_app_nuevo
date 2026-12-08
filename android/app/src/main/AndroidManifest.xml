@@ -2,7 +2,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <!-- ═══════════════════════════════════════════════════════════════════
-         1. PERMISOS REQUERIDOS PARA RED Y PUBLICIDAD
+         1. PERMISOS (Red, Estado y Publicidad)
          ═══════════════════════════════════════════════════════════════════ -->
     <!-- [LOG] Permite a la app conectarse a Internet (PocketBase, AdMob, Firebase) -->
     <uses-permission android:name="android.permission.INTERNET"/>
@@ -13,13 +13,13 @@
     <!-- [LOG] Permiso obligatorio para AdMob (Identificador de Publicidad estándar) -->
     <uses-permission android:name="android.permission.AD_ID"/>
     
-    <!-- [LOG][CRÍTICO] Permiso explícito para Google Play Services (Soluciona la advertencia de Play Console) -->
+    <!-- [LOG][CRÍTICO] Permiso explícito para Google Play Services (Soluciona advertencia de Play Console) -->
     <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="merge"/>
 
     <!-- ═══════════════════════════════════════════════════════════════════
          2. VISIBILIDAD DE PAQUETES (Android 11+ / API 30+)
          ═══════════════════════════════════════════════════════════════════ -->
-    <!-- [LOG] Necesario para que url_launcher y flutter_custom_tabs puedan abrir enlaces externos -->
+    <!-- [LOG] Necesario para que url_launcher, flutter_custom_tabs y el navegador OAuth funcionen -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -29,10 +29,15 @@
             <action android:name="android.intent.action.SENDTO" />
             <data android:scheme="mailto" />
         </intent>
-        <!-- [LOG] Añadido soporte para lanzar la app de Google Play Store -->
+        <!-- [LOG] Necesario para abrir la Play Store para actualizaciones o calificaciones -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="market" />
+        </intent>
+        <!-- [LOG][CRÍTICO] Permite que la app consulte su propio esquema de OAuth en Android 11+ -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="cl.videitos.app" />
         </intent>
     </queries>
 
@@ -44,21 +49,17 @@
         android:usesCleartextTraffic="false"
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true">
+        
         <!-- ⚠️ [SEGURIDAD] 
-             usesCleartextTraffic="false": Bloquea todo tráfico HTTP (obliga a usar HTTPS).
-             allowBackup="false": Evita que se extraiga la base de datos o tokens de sesión vía ADB.
+             usesCleartextTraffic="false": Fuerza el uso de HTTPS en toda la app.
+             allowBackup="false": Evita robo de tokens vía ADB Backup.
              enableOnBackInvokedCallback="true": Habilita el gesto de "atrás" predictivo en Android 13+. -->
         
         <!-- ═══════════════════════════════════════════════════════════════
-             3. ADMOB APP ID — 🚨 TEMPORAL DE PRUEBA POR SANCIÓN
+             3. ADMOB APP ID
              ═══════════════════════════════════════════════════════════════ -->
-        <!-- [LOG] ¡ATENCIÓN! Este es el App ID de PRUEBA oficial de Google.
-             Se usa porque la cuenta de AdMob está suspendida. 
-             Al intentar cargar anuncios con el ID real, la app se cierra.
-             
-             📅 ACCIÓN FUTURA (cuando expire la sanción):
-             Reemplazar por el App ID real: 
-             ca-app-pub-9211240922699669~5270550616 -->
+        <!-- [LOG] MANTENER EL ID DE PRUEBA hasta que expire la sanción de AdMob.
+             Reemplazar por el real (ca-app-pub-9211240922699669~5270550616) cuando esté levantada. -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-3940256099942544~3347511713"/> 
@@ -94,17 +95,15 @@
 
             <!-- ═══════════════════════════════════════════════════════════
                  [LOG][CRÍTICO] FILTRO PARA OAuth2 (Google Login)
-                 Este filtro permite que la app capture la redirección
-                 que viene desde Google (a través de PocketBase) y cierre
-                 el navegador para volver a la app.
+                 Captura la redirección desde Google/PocketBase.
                  ═══════════════════════════════════════════════════════════ -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 
-                <!-- [LOG] El esquema debe coincidir exactamente con el package ID / Bundle ID.
-                     En este caso usamos "cl.videitos.app" y el host "auth-callback" -->
+                <!-- [LOG] El esquema "cl.videitos.app" es el identificador de tu app.
+                     El host "auth-callback" es la ruta que usará PocketBase para devolver el token. -->
                 <data android:scheme="cl.videitos.app" android:host="auth-callback" />
             </intent-filter>
         </activity>

@@ -131,8 +131,8 @@ android {
         targetSdk = 36
 
         // [CRÍTICO] Sincronizado con pubspec.yaml (7.0.2+1000002)
-        versionCode = 1000003
-        versionName = "7.0.3"
+        versionCode = 1000007
+        versionName = "7.0.4"
 
         logger.lifecycle(
             "📦 [defaultConfig] applicationId=$applicationId | versionName=$versionName | versionCode=$versionCode"

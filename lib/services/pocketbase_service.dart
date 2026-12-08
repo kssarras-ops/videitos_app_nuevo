@@ -1,6 +1,6 @@
 // lib/services/pocketbase_service.dart
 // Versión Definitiva - Con colección `videitos` (nombre real)
-// Wrapper unificado que delega en ApiService
+// Wrapper unificado que delega en ApiService y con logs forenses.
 
 import 'dart:async';
 import 'dart:convert';
@@ -38,11 +38,7 @@ class PocketBaseService {
   PocketBaseService._internal();
 
   // ─── CONSTANTES ──────────────────────────────────────────────────
-
-  /// Nombre de la colección en PocketBase.
   static const String _collection = 'videitos';
-
-  /// Campos de la colección (ajusta si son diferentes).
   static const String _fieldTitle = 'titulo';
   static const String _fieldUser = 'creador';
   static const String _fieldFile = 'archivo_video';
@@ -50,26 +46,33 @@ class PocketBaseService {
   static const String _fieldSize = 'size';
 
   // ─── GETTERS ─────────────────────────────────────────────────────
-
   PocketBase get pb => ApiService.instance.pb;
   RecordModel? get currentUser => ApiService.instance.currentUser;
   String? get currentUserId => ApiService.instance.currentUser?.id;
   bool get isAuthenticated => ApiService.instance.isLoggedIn;
 
-  // ─── LOGS ────────────────────────────────────────────────────────
-
+  // ─── LOGS FORENSES ───────────────────────────────────────────────
   void _log(String tag, String message) {
-    debugPrint('📡 [PocketBaseService][$tag] $message');
+    if (kDebugMode) debugPrint('🩺 [PocketBaseService][$tag] $message');
+  }
+
+  void _logSuccess(String tag, String message) {
+    if (kDebugMode) debugPrint('✅ [PocketBaseService][$tag] $message');
+  }
+
+  void _logWarning(String tag, String message) {
+    if (kDebugMode) debugPrint('⚠️  [PocketBaseService][$tag] $message');
   }
 
   void _logError(String tag, String message, [Object? error, StackTrace? st]) {
-    debugPrint('❌ [PocketBaseService][$tag] $message');
-    if (error != null) debugPrint('   → error: $error');
-    if (st != null) debugPrint('   → stack: $st');
+    if (kDebugMode) {
+      debugPrint('❌ [PocketBaseService][$tag] $message');
+      if (error != null) debugPrint('   → error: $error');
+      if (st != null) debugPrint('   → stack: $st');
+    }
   }
 
   // ─── PARSEO DE ERRORES ──────────────────────────────────────────
-
   PocketBaseException _handleClientError(
       ClientException e, String contextMessage) {
     int statusCode = e.statusCode;
@@ -77,25 +80,19 @@ class PocketBaseService {
     Map<String, dynamic>? details;
 
     try {
-      if (e.response is Map) {
-        final resMap = e.response as Map<String, dynamic>;
+      // [LOG FORENSE] e.response en PB 0.24+ ya es Map<String, dynamic>.
+      // Eliminamos el 'is Map' y el 'as' cast innecesarios.
+      final resMap = e.response;
+      if (resMap.isNotEmpty) {
         statusCode = resMap['status'] ?? resMap['code'] ?? statusCode;
         finalMessage = resMap['message'] ?? finalMessage;
-        if (resMap['data'] is Map<String, dynamic>) {
-          details = resMap['data'] as Map<String, dynamic>;
-        }
-      } else if (e.response is String && (e.response as String).isNotEmpty) {
-        final decoded = json.decode(e.response as String);
-        if (decoded is Map<String, dynamic>) {
-          statusCode = decoded['status'] ?? decoded['code'] ?? statusCode;
-          finalMessage = decoded['message'] ?? finalMessage;
-          if (decoded['data'] is Map<String, dynamic>) {
-            details = decoded['data'] as Map<String, dynamic>;
-          }
+        if (resMap['data'] is Map) {
+          details = Map<String, dynamic>.from(resMap['data']);
         }
       }
     } catch (parseError) {
-      _logError('_handleClientError', 'Fallo al decodificar.', parseError);
+      _logError('_handleClientError',
+          'Fallo al decodificar la respuesta de error.', parseError);
     }
 
     if (details != null && details.isNotEmpty) {
@@ -116,7 +113,6 @@ class PocketBaseService {
   }
 
   // ─── AUTENTICACIÓN ──────────────────────────────────────────────
-
   Future<RecordModel> login(String email, String password) async {
     _log('login', 'Intentando login: $email');
     try {
@@ -129,10 +125,9 @@ class PocketBaseService {
                 'Tiempo de espera agotado al conectar al servidor.'),
           );
 
-      if (result.record == null) {
-        throw PocketBaseException('No se recibió información del usuario.');
-      }
-      _log('login', '✅ Login OK. Usuario: ${result.record.id}');
+      // [LOG FORENSE] Eliminada la comprobación nula porque authWithPassword
+      // garantiza un RecordModel no nulo en esta versión de PB.
+      _logSuccess('login', 'Login OK. Usuario: ${result.record.id}');
       return result.record;
     } on ClientException catch (e) {
       throw _handleClientError(e, 'Login fallido');
@@ -156,15 +151,17 @@ class PocketBaseService {
 
       final record = await pb.collection('users').create(body: body).timeout(
             const Duration(seconds: 8),
-            onTimeout: () => throw TimeoutException('Timeout al crear la cuenta.'),
+            onTimeout: () =>
+                throw TimeoutException('Timeout al crear la cuenta.'),
           );
 
-      _log('register', '✅ Usuario creado: ${record.id}');
+      _logSuccess('register', 'Usuario creado: ${record.id}');
 
       try {
         await login(email, password);
       } catch (loginError) {
-        _logError('register', 'Falló el login automático.', loginError);
+        _logError(
+            'register', 'Falló el login automático tras registro.', loginError);
         throw PocketBaseException(
             'Cuenta creada con éxito, pero debes iniciar sesión manualmente.');
       }
@@ -221,18 +218,15 @@ class PocketBaseService {
   }
 
   // ─── VIDEOS: LECTURA ────────────────────────────────────────────
-
   Future<List<Video>> getVideosSafe() async {
     try {
       return await getVideosFromPocketBase();
     } catch (e) {
-      _logError('getVideosSafe', 'Devolviendo lista vacía.', e);
+      _logError('getVideosSafe', 'Devolviendo lista vacía por error.', e);
       return [];
     }
   }
 
-  /// Carga los videos de la colección `videitos`.
-  /// Usa los campos `titulo`, `creador`, `archivo_video`.
   Future<List<Video>> getVideosFromPocketBase() async {
     _log('getVideos', 'Cargando catálogo desde $_collection...');
     try {
@@ -268,13 +262,19 @@ class PocketBaseService {
 
   Video _recordToVideo(RecordModel record) {
     final String videoFile = record.getStringValue(_fieldFile);
-    final String videoUrl =
-        videoFile.isNotEmpty ? pb.files.getUrl(record, videoFile).toString() : '';
+    // [LOG FORENSE] Cambiado pb.files.getUrl (obsoleto) por pb.files.getURL
+    final String videoUrl = videoFile.isNotEmpty
+        ? pb.files.getURL(record, videoFile).toString()
+        : '';
 
     final String thumbnailFile = record.getStringValue(_fieldThumbnail);
     final String? thumbnailUrl = thumbnailFile.isNotEmpty
-        ? pb.files.getUrl(record, thumbnailFile).toString()
+        ? pb.files.getURL(record, thumbnailFile).toString()
         : null;
+
+    // [LOG FORENSE] Cambiado record.created (obsoleto) por record.getStringValue('created')
+    final String createdStr = record.getStringValue('created');
+    final DateTime createdAt = DateTime.tryParse(createdStr) ?? DateTime.now();
 
     return Video(
       id: record.id,
@@ -283,16 +283,14 @@ class PocketBaseService {
           : 'Sin título',
       url: videoUrl,
       size: record.getIntValue(_fieldSize, 0),
-      createdAt: DateTime.tryParse(record.created) ?? DateTime.now(),
+      createdAt: createdAt,
       thumbnailUrl: thumbnailUrl,
     );
   }
 
   // ─── VIDEOS: ESCRITURA ──────────────────────────────────────────
-
-  /// Sube un video a la colección `videitos`.
   Future<RecordModel> uploadVideo(String title, String videoPath) async {
-    _log('uploadVideo', 'Subiendo: $title');
+    _log('uploadVideo', 'Subiendo video: $title');
     final String? userId = currentUserId;
     if (userId == null) {
       throw PocketBaseException('Usuario no autenticado.');
@@ -304,7 +302,6 @@ class PocketBaseService {
       try {
         _log('uploadVideo', 'Intento ${attempt + 1}/${maxRetries + 1}');
 
-        // ✅ Usa los nombres reales: colección `videitos`, campos `titulo`, `creador`, `archivo_video`.
         final record = await pb.collection(_collection).create(
           body: {
             _fieldTitle: title,
@@ -315,29 +312,30 @@ class PocketBaseService {
           ],
         ).timeout(const Duration(minutes: 5));
 
-        _log('uploadVideo', '✅ Subida OK: ${record.id}');
+        _logSuccess('uploadVideo', 'Subida OK: ${record.id}');
         return record;
       } on ClientException catch (e) {
         if (e.statusCode >= 500 && attempt < maxRetries) {
-          _logError('uploadVideo',
-              'Servidor inestable (${e.statusCode}). Reintentando...', e);
+          _logWarning('uploadVideo',
+              'Servidor inestable (${e.statusCode}). Reintentando en ${1 * (attempt + 1)}s...');
           await Future.delayed(Duration(seconds: 1 * (attempt + 1)));
           continue;
         }
         throw _handleClientError(e, 'Error en la subida del video');
       } on SocketException catch (e) {
         if (attempt < maxRetries) {
-          _logError('uploadVideo', 'Error de red. Reintentando...', e);
+          _logWarning('uploadVideo',
+              'Error de red. Reintentando en ${1 * (attempt + 1)}s...');
           await Future.delayed(Duration(seconds: 1 * (attempt + 1)));
           continue;
         }
         throw PocketBaseException('Error de conexión: $e');
       } catch (e, st) {
         if (attempt < maxRetries) {
-          _logError('uploadVideo', 'Error inesperado. Reintentando...', e, st);
+          _logWarning('uploadVideo', 'Error inesperado. Reintentando...');
           continue;
         }
-        _logError('uploadVideo', 'Fallo crítico.', e, st);
+        _logError('uploadVideo', 'Fallo crítico tras reintentos.', e, st);
         throw PocketBaseException('Fallo inesperado en subida: $e');
       }
     }
@@ -351,20 +349,21 @@ class PocketBaseService {
           .collection(_collection)
           .delete(videoId)
           .timeout(const Duration(seconds: 8));
-      _log('deleteVideo', '✅ Eliminado.');
+      _logSuccess('deleteVideo', 'Video eliminado.');
     } on ClientException catch (e) {
       throw _handleClientError(e, 'Error al eliminar video');
     }
   }
 
   // ─── MÉTRICAS ───────────────────────────────────────────────────
-
   Future<Map<String, dynamic>> getVideoStats(String videoId) async {
     final String? userId = currentUserId;
 
     try {
       final results = await Future.wait([
-        pb.collection('likes').getList(filter: 'video = "$videoId"', perPage: 0),
+        pb
+            .collection('likes')
+            .getList(filter: 'video = "$videoId"', perPage: 0),
         userId != null
             ? pb.collection('likes').getList(
                 filter: 'video = "$videoId" && user = "$userId"', perPage: 1)
@@ -384,7 +383,8 @@ class PocketBaseService {
         'commentsCount': commentsResult.totalItems,
       };
     } catch (e, st) {
-      _logError('getVideoStats', 'Error al obtener stats.', e, st);
+      _logError(
+          'getVideoStats', 'Error al obtener stats. Devolviendo 0s.', e, st);
       return {'likesCount': 0, 'isLiked': false, 'commentsCount': 0};
     }
   }
@@ -406,11 +406,13 @@ class PocketBaseService {
             .collection('likes')
             .delete(existing.items.first.id)
             .timeout(const Duration(seconds: 8));
+        _log('toggleLike', 'Like eliminado para video: $videoId');
       } else {
         await pb.collection('likes').create(body: {
           'user': userId,
           'video': videoId,
         }).timeout(const Duration(seconds: 8));
+        _log('toggleLike', 'Like agregado para video: $videoId');
       }
 
       final countResult = await pb
@@ -432,7 +434,6 @@ class PocketBaseService {
   }
 
   // ─── COMENTARIOS ────────────────────────────────────────────────
-
   Future<List<RecordModel>> getComments(String videoId) async {
     try {
       final result = await pb
@@ -460,11 +461,13 @@ class PocketBaseService {
     }
 
     try {
-      return await pb.collection('comments').create(body: {
+      final record = await pb.collection('comments').create(body: {
         'user': userId,
         'video': videoId,
         'text': text,
       }).timeout(const Duration(seconds: 8));
+      _logSuccess('addComment', 'Comentario agregado: ${record.id}');
+      return record;
     } catch (e, st) {
       if (e is ClientException) {
         throw _handleClientError(e, 'Error al publicar comentario');

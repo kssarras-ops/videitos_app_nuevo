@@ -4,34 +4,27 @@ publish_to: 'none'
 
 # ═══════════════════════════════════════════════════════════════════════════
 # [LOG][01 - VERSIONADO]
-# SemVer + VersionCode de Android (7.0.1+1000001).
-# - Evita colisiones de versionCode en Google Play Console.
-# - Al subir de versión, actualiza tanto el SemVer como el build number (+N).
-# - Verificación: flutter build appbundle --release
+# SemVer + VersionCode de Android (7.0.4+1000006).
+# [LOG] CRÍTICO: Mantenemos el build 1000006. Si necesitas subir otro 
+# build a TestFlight o App Store, recuerda incrementar este número.
 # ═══════════════════════════════════════════════════════════════════════════
-version: 7.0.4+1000005
+version: 7.0.4+1000007
 
 # ═══════════════════════════════════════════════════════════════════════════
 # [LOG][02 - ENTORNO DART & FLUTTER SDK]
 # Restricción ^3.5.0 permite parches/menores compatibles dentro de Dart 3.
-# - Diagnóstico rápido: flutter doctor -v
-# - Deps desactualizadas: flutter pub outdated
 # ═══════════════════════════════════════════════════════════════════════════
 environment:
   sdk: ^3.5.0
 
 # ═══════════════════════════════════════════════════════════════════════════
 # [LOG][03 - DEPENDENCIAS DE PRODUCCIÓN]
-# Cada grupo está segmentado por responsabilidad para aislar fallos de build,
-# compatibilidad con AGP 9 (Built-in Kotlin) y políticas de Google Play.
 # ═══════════════════════════════════════════════════════════════════════════
 dependencies:
   flutter:
     sdk: flutter
 
   # --- [LOG][03.A - INTERNACIONALIZACIÓN (l10n)] ---
-  # Requiere `generate: true` en la sección `flutter:` y archivos `.arb`
-  # válidos en `lib/l10n/`. Regenerar tras cambios: flutter gen-l10n
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.2
@@ -52,27 +45,27 @@ dependencies:
   # --- [LOG][03.D - GESTIÓN DE ESTADO] ---
   provider: ^6.1.4
 
-  # --- [LOG][03.E - AUTENTICACIÓN OAUTH Y NAVEGACIÓN EXTERNA] ---
+  # --- [LOG][03.E - AUTENTICACIÓN OAUTH, DEEP LINKS Y NAVEGACIÓN EXTERNA] ---
   # flutter_custom_tabs maneja Custom Tabs (Android) / Safari VC (iOS) para OAuth2.
-  # url_launcher queda para enlaces externos (términos, privacidad, eliminación).
+  # url_launcher queda para enlaces externos (términos, privacidad).
+  # app_links intercepta la redirección de Google (cl.videitos.app://auth-callback).
   flutter_custom_tabs: ^2.2.0
   url_launcher: ^6.3.2
+  app_links: ^6.0.1 
+
+  # [LOG][CRÍTICO - NUEVO] Paquete oficial de Apple para el inicio de sesión nativo.
+  # Requiere configuración en Xcode (Signing & Capabilities) y Apple Developer.
+  # Este paquete se comunica directo con el sistema operativo iOS/macOS.
+  sign_in_with_apple: ^6.1.1
 
   # --- [LOG][03.F - REPRODUCCIÓN DE VIDEO] ---
   video_player: ^2.13.0
   chewie: ^1.13.1
 
   # --- [LOG][03.G - SELECCIÓN DE ARCHIVOS (POLÍTICAS GOOGLE PLAY)] ---
-  # Photo Picker nativo (`image_picker`) evita permisos amplios de medios.
   image_picker: ^1.2.3
 
   # --- [LOG][03.H - CAPTURA Y COMPRESIÓN DE VIDEO] ---
-  # [LOG][CAMBIOS] Se reemplazó `video_compress` (incompatible con AGP 9)
-  # por `v_video_compressor`, que es el paquete sucesor mantenido y con
-  # soporte para Built-in Kotlin.
-  # API casi idéntica. Busca y reemplaza las importaciones en tu código:
-  #   - import 'package:video_compress/video_compress.dart';
-  #   + import 'package:v_video_compressor/v_video_compressor.dart';
   camera: ^0.12.0+3
   v_video_compressor: ^2.2.2
 
@@ -96,7 +89,6 @@ dependencies:
   package_info_plus: ^10.2.2
 
   # --- [LOG][03.N - ALMACENAMIENTO SEGURO DE CREDENCIALES] ---
-  # [LOG][FIX] Se cambió '11.2.0' por '^11.2.0' para permitir parches.
   flutter_secure_storage: ^11.2.0
 
   # --- [LOG][03.O - MONETIZACIÓN (ADMOB / UMP)] ---
@@ -111,10 +103,6 @@ dependencies:
 
 # ═══════════════════════════════════════════════════════════════════════════
 # [LOG][04 - DEPENDENCIAS DE DESARROLLO Y GENERACIÓN DE CÓDIGO]
-# Herramientas ejecutadas en tiempo de desarrollo/build (no van al runtime):
-# - Análisis estático: flutter analyze
-# - Codegen: dart run build_runner build --delete-conflicting-outputs
-# - Íconos y splash: dart run flutter_launcher_icons / flutter_native_splash:create
 # ═══════════════════════════════════════════════════════════════════════════
 dev_dependencies:
   flutter_test:
@@ -132,8 +120,6 @@ dev_dependencies:
 
 # ═══════════════════════════════════════════════════════════════════════════
 # [LOG][05 - CONFIGURACIÓN DE FLUTTER Y RECURSOS ESTÁTICOS]
-# - `generate: true` habilita la generación automática de AppLocalizations.
-# - `assets:` debe indentar cada entrada con 2 espacios debajo de `assets:`.
 # ═══════════════════════════════════════════════════════════════════════════
 flutter:
   generate: true
@@ -144,9 +130,6 @@ flutter:
 
 # ═══════════════════════════════════════════════════════════════════════════
 # [LOG][06 - GENERACIÓN DE ÍCONOS DE LANZAMIENTO]
-# Verifica que existan assets/images/app_logo.png y
-# assets/images/app_logo_foreground.png antes de correr:
-# dart run flutter_launcher_icons
 # ═══════════════════════════════════════════════════════════════════════════
 flutter_launcher_icons:
   android: true
@@ -158,8 +141,6 @@ flutter_launcher_icons:
 
 # ═══════════════════════════════════════════════════════════════════════════
 # [LOG][07 - PANTALLA DE CARGA INICIAL (NATIVE SPLASH)]
-# Regenera el splash nativo tras cambios de color o logo con:
-# dart run flutter_native_splash:create
 # ═══════════════════════════════════════════════════════════════════════════
 flutter_native_splash:
   color: "#1A1A2E"

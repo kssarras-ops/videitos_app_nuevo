@@ -29,10 +29,24 @@
 		<string>$(FLUTTER_BUILD_NUMBER)</string>
 
 		<!-- ═══════════════════════════════════════════════════════════════════
-		     2. DEEP LINK PARA OAUTH2 (Google y Apple Login)
+		     2. SEGURIDAD Y CUMPLIMIENTO (Codemagic / App Store Connect)
+		     ═══════════════════════════════════════════════════════════════════ -->
+		<!-- [LOG][CRÍTICO] Evita el error "Missing Compliance" en App Store Connect.
+		     Le dice a Apple que la app usa cifrado estándar (HTTPS) pero no cifrado propietario. -->
+		<key>ITSAppUsesNonExemptEncryption</key>
+		<false/>
+
+		<!-- [LOG] Declara que la app requiere arquitectura de 64 bits (obligatorio en iOS moderno) -->
+		<key>UIRequiredDeviceCapabilities</key>
+		<array>
+			<string>arm64</string>
+		</array>
+
+		<!-- ═══════════════════════════════════════════════════════════════════
+		     3. DEEP LINK PARA OAUTH2 (Google y Apple Login)
 		     ═══════════════════════════════════════════════════════════════════ -->
 		<!-- [LOG][CRÍTICO] Permite que SafariView capture la redirección de Google 
-		     y la devuelva a la aplicación. El esquema DEBE COINCIDIR con el Bundle ID. -->
+		     y la devuelva a la aplicación. El esquema DEBE COINCIDIR con tu Bundle ID. -->
 		<key>CFBundleURLTypes</key>
 		<array>
 			<dict>
@@ -46,10 +60,9 @@
 		</array>
 
 		<!-- ═══════════════════════════════════════════════════════════════════
-		     3. PERMISOS DE PRIVACIDAD (Requisito estricto de Apple)
+		     4. PERMISOS DE PRIVACIDAD (Requisito estricto de Apple)
 		     ═══════════════════════════════════════════════════════════════════ -->
-		<!-- [LOG] Explicaciones que verá el usuario al solicitar acceso.
-		     Si estos textos faltan, la app crashea al usar la cámara o galería. -->
+		<!-- [LOG] Explicaciones claras y concisas (Apple rechaza textos genéricos). -->
 		<key>NSCameraUsageDescription</key>
 		<string>Videitos necesita acceso a tu cámara para que puedas grabar videos y compartirlos en la aplicación.</string>
 		
@@ -62,10 +75,15 @@
 		<key>NSPhotoLibraryAddUsageDescription</key>
 		<string>Videitos necesita permiso para guardar videos editados en tu galería.</string>
 
+		<!-- [LOG][CRÍTICO PARA ADMOB] Permiso obligatorio para mostrar el diálogo de 
+		     App Tracking Transparency (ATT). Sin esto, Apple rechaza la app al usar AdMob. -->
+		<key>NSUserTrackingUsageDescription</key>
+		<string>Este identificador se utilizará para mostrarte anuncios más relevantes y personalizados en Videitos.</string>
+
 		<!-- ═══════════════════════════════════════════════════════════════════
-		     4. CONFIGURACIÓN DE INTERFAZ (UI) Y ORIENTACIONES
+		     5. CONFIGURACIÓN DE INTERFAZ (UI) Y ORIENTACIONES
 		     ═══════════════════════════════════════════════════════════════════ -->
-		<!-- [LOG] iPhone: Solo vertical (Portrait) para coincidir con SystemChrome. -->
+		<!-- [LOG] iPhone: Solo vertical (Portrait). -->
 		<key>UISupportedInterfaceOrientations</key>
 		<array>
 			<string>UIInterfaceOrientationPortrait</string>
@@ -88,7 +106,7 @@
 		<false/>
 
 		<!-- ═══════════════════════════════════════════════════════════════════
-		     5. CONFIGURACIÓN DEL FLUTTER ENGINE Y ARRANQUE
+		     6. CONFIGURACIÓN DEL FLUTTER ENGINE Y ARRANQUE
 		     ═══════════════════════════════════════════════════════════════════ -->
 		<key>CADisableMinimumFrameDurationOnPhone</key>
 		<true/>

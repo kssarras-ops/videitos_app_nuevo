@@ -1,6 +1,6 @@
 // lib/services/api_service.dart
 // Versión Definitiva — Fix Crítico "Client is already closed" y "autoCancellation"
-// Arquitectura resiliente con cliente HTTP fresco por petición.
+// Arquitectura resiliente con cliente HTTP fresco por petición y logs forenses.
 
 import 'dart:async';
 import 'dart:io';
@@ -51,9 +51,9 @@ class ApiService {
   bool get isLoggedIn => _isInitialized && (_pb?.authStore.isValid ?? false);
   RecordModel? get currentUser => _isInitialized ? _pb?.authStore.record : null;
 
-  // ─── LOGS ───────────────────────────────────────────────────────────────
+  // ─── LOGS FORENSES ──────────────────────────────────────────────────────
   void _log(String tag, String message) {
-    if (kDebugMode) debugPrint('🚀 [ApiService][$tag] $message');
+    if (kDebugMode) debugPrint('🩺 [ApiService][$tag] $message');
   }
 
   void _logSuccess(String tag, String message) {
@@ -226,7 +226,8 @@ class ApiService {
         if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
       };
 
-      final record = await pb.collection('users').create(body: body);
+      // [LOG FORENSE] Eliminada la asignación de 'record' porque no se usaba.
+      await pb.collection('users').create(body: body);
       final authData =
           await pb.collection('users').authWithPassword(cleanEmail, password);
       _logSuccess('register',
@@ -252,7 +253,8 @@ class ApiService {
     try {
       await _pb!.collection('users').authRefresh();
       return true;
-    } catch (e, st) {
+    } catch (e) {
+      // [LOG FORENSE] Eliminado el segundo parámetro (st) porque no se usaba.
       _pb?.authStore.clear();
       return false;
     }
@@ -335,7 +337,8 @@ class ApiService {
     if (filename.trim().isEmpty) return '';
 
     try {
-      var uri = pb.getFileUrl(record, filename, thumb: thumb);
+      // [LOG FORENSE] Cambiado pb.getFileUrl (obsoleto) por pb.files.getURL (actual).
+      var uri = pb.files.getURL(record, filename, thumb: thumb);
       if (download == true) {
         uri = uri.replace(
             queryParameters: {...uri.queryParameters, 'download': '1'});

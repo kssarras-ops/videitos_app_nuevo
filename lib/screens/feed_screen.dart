@@ -3,7 +3,6 @@
 // Soluciona OutOfMemoryError, videos congelados, límite de feed y fallos de red.
 
 import 'dart:async';
-import 'dart:io';
 import 'package:chewie/chewie.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -75,9 +74,9 @@ class _FeedScreenState extends State<FeedScreen> {
     });
   }
 
-  // ─── LOGS ESTRUCTURADOS ──────────────────────────────────────────
+  // ─── LOGS FORENSES ───────────────────────────────────────────────
   void _log(String tag, String message) =>
-      debugPrint('📺 [FeedScreen][$tag] $message');
+      debugPrint('🩺 [FeedScreen][$tag] $message');
   void _logError(String tag, String message, [Object? error]) {
     debugPrint('❌ [FeedScreen][$tag] $message');
     if (error != null) debugPrint('    → Detalle error: $error');
@@ -161,7 +160,8 @@ class _FeedScreenState extends State<FeedScreen> {
       }
       _log('_loadVideos',
           '✅ ${result.items.length} videos cargados. Total en memoria: ${_videos.length}. ¿Hay más? $_hasMore');
-    } catch (e, stack) {
+    } catch (e) {
+      // [LOG FORENSE] Eliminado 'stack' porque no se usaba y generaba warning.
       _logError('_loadVideos', 'Error crítico al consultar PocketBase.', e);
       if (mounted) {
         setState(() {
@@ -362,11 +362,12 @@ class _VideoCardState extends State<_VideoCard> {
           widget.video.getStringValue('archivo_video');
 
       if (videoFile == null || videoFile.toString().isEmpty) {
-        if (mounted)
+        if (mounted) {
           setState(() {
             _isInitialized = true;
             _hasError = true;
           });
+        }
         _isInitializing = false;
         return;
       }
@@ -398,14 +399,17 @@ class _VideoCardState extends State<_VideoCard> {
         widget.onVideoViewed?.call();
       }
 
-      if (mounted) setState(() => _isInitialized = true);
+      if (mounted) {
+        setState(() => _isInitialized = true);
+      }
     } catch (e) {
       debugPrint('❌ [_VideoCard] Excepción inicializando video: $e');
-      if (mounted)
+      if (mounted) {
         setState(() {
           _isInitialized = true;
           _hasError = true;
         });
+      }
     } finally {
       _isInitializing = false;
     }
