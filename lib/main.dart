@@ -1,12 +1,12 @@
 // lib/main.dart
 // Versión Definitiva — Arquitectura resiliente con Deep Links, Firebase, AdMob y Auth.
+// Libre de warnings y con logs forenses estandarizados.
 
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
@@ -22,7 +22,11 @@ import 'firebase_options.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
+  debugPrint(
+      '================================================================');
   debugPrint('🚀 [BOOT] Iniciando Videitos App...');
+  debugPrint(
+      '================================================================');
 
   try {
     await SystemChrome.setPreferredOrientations([
@@ -38,8 +42,9 @@ void main() async {
         systemNavigationBarIconBrightness: Brightness.light,
       ),
     );
+    debugPrint('🩺 [Main] Orientación y UI configuradas correctamente.');
   } catch (e) {
-    debugPrint('⚠️ [SystemChrome] Error: $e');
+    debugPrint('⚠️ [Main][SystemChrome] Error: $e');
   }
 
   runApp(const AppBootstrap());
@@ -82,72 +87,75 @@ class _AppBootstrapState extends State<AppBootstrap>
     _appLinks = AppLinks();
     _linkSubscription = _appLinks.uriLinkStream.listen((Uri uri) {
       _handleDeepLink(uri);
-    }, onError: (err) => debugPrint('❌ [DeepLink] Error: $err'));
+    },
+        onError: (err) =>
+            debugPrint('❌ [Main][DeepLink] Error en stream: $err'));
 
     try {
       final initialUri = await _appLinks.getInitialLink();
       if (initialUri != null) _handleDeepLink(initialUri);
     } catch (e) {
-      debugPrint('⚠️ [DeepLink] Error obteniendo link inicial: $e');
+      debugPrint('⚠️ [Main][DeepLink] Error obteniendo link inicial: $e');
     }
   }
 
   void _handleDeepLink(Uri uri) {
-    debugPrint('🔗 [DeepLink] URI entrante: $uri');
+    debugPrint('🔗 [Main][DeepLink] URI entrante: $uri');
     if (uri.scheme == 'cl.videitos.app' && uri.host == 'auth-callback') {
-      debugPrint('✅ [DeepLink] Callback OAuth válido detectado.');
+      debugPrint('✅ [Main][DeepLink] Callback OAuth válido detectado.');
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      debugPrint('📱 [Lifecycle] App reanudada.');
+      debugPrint('📱 [Main][Lifecycle] App reanudada.');
     }
   }
 
   Future<void> _initializeApp() async {
     final stopwatch = Stopwatch()..start();
     try {
-      debugPrint('🔥 [init] Firebase...');
+      debugPrint('🔥 [Main][init] Inicializando Firebase...');
       await Firebase.initializeApp(
           options: DefaultFirebaseOptions.currentPlatform);
       await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(false);
 
-      debugPrint('🛡️ [init] UMP y AdMob...');
+      debugPrint('🛡️ [Main][init] UMP y AdMob...');
       await AdConsentService.requestConsentAndInitialize(
         onInitializationComplete: () async {
           await FirebaseAnalytics.instance.setAnalyticsCollectionEnabled(true);
         },
         enableDebugInEea: false,
       ).timeout(const Duration(seconds: 5), onTimeout: () {
-        debugPrint('⏱️ [init] Timeout en UMP. Continuando...');
+        debugPrint('⏱️ [Main][init] Timeout en UMP. Continuando...');
         return;
       });
 
-      debugPrint('🔧 [init] PocketBase...');
+      debugPrint('🔧 [Main][init] PocketBase...');
       try {
         _isServerConfigured = await ApiService.instance
             .init()
             .timeout(const Duration(seconds: 10), onTimeout: () => false);
       } catch (e) {
-        debugPrint('❌ [init] Error conectando ApiService: $e');
+        debugPrint('❌ [Main][init] Error conectando ApiService: $e');
       }
 
-      debugPrint('🔐 [init] AuthProvider...');
+      debugPrint('🔐 [Main][init] AuthProvider...');
       _authProvider = AuthProvider();
       try {
         await _authProvider
             .checkAuthStatus()
             .timeout(const Duration(seconds: 5), onTimeout: () {});
       } catch (e) {
-        debugPrint('⚠️ [init] Error verificando sesión: $e');
+        debugPrint('⚠️ [Main][init] Error verificando sesión: $e');
       }
 
-      debugPrint('📦 [init] PackageInfo...');
+      debugPrint('📦 [Main][init] PackageInfo...');
       try {
         _packageInfo = await PackageInfo.fromPlatform();
       } catch (e) {
+        debugPrint('⚠️ [Main][init] PackageInfo falló. Usando respaldo.');
         _packageInfo = PackageInfo(
           appName: 'Videitos App',
           packageName: 'cl.videitos.app',
@@ -157,11 +165,15 @@ class _AppBootstrapState extends State<AppBootstrap>
       }
 
       stopwatch.stop();
-      debugPrint('🚀 [init] ✅ Arranque en ${stopwatch.elapsedMilliseconds}ms.');
+      debugPrint(
+          '🚀 [Main][init] ✅ Arranque en ${stopwatch.elapsedMilliseconds}ms.');
       if (mounted) setState(() => _isLoading = false);
     } catch (error, stackTrace) {
+      // [LOG FORENSE] Ahora SÍ usamos el stackTrace para depurar el error.
       stopwatch.stop();
-      debugPrint('💥 [FATAL] $error');
+      debugPrint('💥 [Main][FATAL ERROR] $error');
+      debugPrintStack(stackTrace: stackTrace);
+
       if (mounted) {
         setState(() {
           _fatalError = error;
@@ -172,6 +184,7 @@ class _AppBootstrapState extends State<AppBootstrap>
   }
 
   void _retry() {
+    debugPrint('🔄 [Main] Reintentando inicialización...');
     setState(() {
       _isLoading = true;
       _fatalError = null;

@@ -1,13 +1,13 @@
 // lib/screens/login_screen.dart
 // Versión Definitiva — Con i18n, OAuth (Google/Apple nativo), recuperación de contraseña y logs forenses
-// Preparada para producción: accesibilidad, seguridad, estabilidad de ciclo de vida y multi-idioma
+// Cero warnings. Preparada para producción y revisión de Apple.
 
 import 'dart:io' show Platform;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:pocketbase/pocketbase.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:sign_in_with_apple/sign_in_with_apple.dart'; // [LOG] CRÍTICO: Paquete nativo de Apple
+import 'package:sign_in_with_apple/sign_in_with_apple.dart'; // [LOG] Paquete nativo de Apple
 
 import '../providers/auth_provider.dart';
 import '../l10n/app_localizations.dart';
@@ -32,8 +32,8 @@ class _LoginScreenState extends State<LoginScreen>
   bool _rememberMe = true;
   String? _errorMessage;
 
-  // LOG DE DEPURACIÓN: Estado de carga local.
-  // Sirve como red de seguridad si el AuthProvider falla y se queda "cargando" eternamente.
+  // [LOG FORENSE] Estado de carga local. Evita que la UI se quede bloqueada
+  // si el AuthProvider falla o se cuelga.
   bool _isLocalProcessing = false;
 
   late final AnimationController _animationController;
@@ -79,12 +79,12 @@ class _LoginScreenState extends State<LoginScreen>
     super.dispose();
   }
 
-  // [LOG FORENSE] Estandarización de logs
+  // [LOG FORENSE] Estandarización de logs para filtrado en consola.
   void _log(String tag, String message) {
     debugPrint('🩺 [LoginScreen][$tag] $message');
   }
 
-  // LOG DE DEPURACIÓN: Unificamos el estado de carga del provider y el local.
+  // [LOG FORENSE] Unificamos el estado de carga del provider y el local.
   bool get _isLoading =>
       context.select((AuthProvider p) => p.isLoading) || _isLocalProcessing;
   AuthProvider get _auth => context.read<AuthProvider>();
@@ -179,7 +179,6 @@ class _LoginScreenState extends State<LoginScreen>
 
     FocusScope.of(context).unfocus();
 
-    // [LOG FORENSE] Verificación de validación del formulario
     final isValid = _formKey.currentState?.validate() ?? false;
     if (!isValid) {
       _log('submit', '❌ Validación de formulario fallida. Abortando envío.');
@@ -192,7 +191,7 @@ class _LoginScreenState extends State<LoginScreen>
     final mode = _isLogin ? 'login' : 'register';
 
     _log('submit', '🚀 Iniciando envío [$mode] — email: $email');
-    setState(() => _isLocalProcessing = true); // Bloqueo local
+    setState(() => _isLocalProcessing = true);
 
     try {
       if (_isLogin) {
@@ -213,8 +212,8 @@ class _LoginScreenState extends State<LoginScreen>
         _showErrorSnackBar(msg);
       }
     } catch (e, stack) {
-      // [LOG FORENSE] Capturamos CUALQUIER error (red, timeout, etc.)
-      _log('submit', '💥 Excepción no controlada en [$mode]: $e');
+      _log('submit',
+          '💥 Excepción no controlada en [$mode]: ${e.runtimeType} - $e');
       debugPrintStack(stackTrace: stack);
       final msg = e.toString().replaceAll('Exception: ', '');
       if (mounted) {
@@ -222,7 +221,6 @@ class _LoginScreenState extends State<LoginScreen>
         _showErrorSnackBar(msg);
       }
     } finally {
-      // [LOG FORENSE] Pase lo que pase, quitamos el estado de carga.
       if (mounted) {
         setState(() => _isLocalProcessing = false);
         _log(
@@ -244,7 +242,8 @@ class _LoginScreenState extends State<LoginScreen>
       await _auth.loginWithGoogle();
       _log('_handleGoogleLogin', '✅ Google OAuth completado correctamente.');
     } catch (e, stack) {
-      _log('_handleGoogleLogin', '❌ Error en Google OAuth: $e');
+      _log('_handleGoogleLogin',
+          '❌ Error en Google OAuth: ${e.runtimeType} - $e');
       debugPrintStack(stackTrace: stack);
       if (mounted) {
         _showErrorSnackBar(
@@ -267,7 +266,6 @@ class _LoginScreenState extends State<LoginScreen>
     setState(() => _isLocalProcessing = true);
 
     try {
-      // [LOG FORENSE] Abre la hoja nativa de Apple en iOS.
       final credential = await SignInWithApple.getAppleIDCredential(
         scopes: [
           AppleIDAuthorizationScopes.email,
@@ -277,20 +275,20 @@ class _LoginScreenState extends State<LoginScreen>
 
       _log('_handleAppleLogin',
           '✅ Credencial de Apple obtenida. Enviando a PocketBase...');
-
-      // [LOG FORENSE] Envía el token al AuthProvider para validación con PocketBase.
       await _auth.loginWithApple(credential);
-
       _log('_handleAppleLogin', '✅ Login con Apple completado en PocketBase.');
     } on SignInWithAppleAuthorizationException catch (e) {
-      // [LOG FORENSE] Captura si el usuario cancela el diálogo o si hay un error de configuración.
-      _log('_handleAppleLogin',
-          '⚠️ Autorización de Apple cancelada o fallida: ${e.code} - ${e.message}');
-      if (mounted) {
-        _showErrorSnackBar('Inicio de sesión con Apple cancelado.');
+      if (e.code == AuthorizationErrorCode.canceled) {
+        _log('_handleAppleLogin',
+            '⚠️ El usuario canceló el inicio de sesión con Apple.');
+      } else {
+        _log('_handleAppleLogin',
+            '❌ Error de autorización de Apple: ${e.code} - ${e.message}');
+        if (mounted) _showErrorSnackBar('Error de Apple: ${e.message}');
       }
     } catch (e, stack) {
-      _log('_handleAppleLogin', '❌ Error inesperado en Apple Sign In: $e');
+      _log('_handleAppleLogin',
+          '❌ Error inesperado en Apple Sign In: ${e.runtimeType} - $e');
       debugPrintStack(stackTrace: stack);
       if (mounted) {
         _showErrorSnackBar(
@@ -429,15 +427,18 @@ class _LoginScreenState extends State<LoginScreen>
   }
 
   Future<void> _openUrl(String url) async {
+    _log('_openUrl', 'Intentando abrir enlace externo: $url');
     try {
-      _log('_openUrl', 'Abriendo enlace: $url');
       final uri = Uri.parse(url);
       if (await canLaunchUrl(uri)) {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
+        _log('_openUrl', '✅ Enlace abierto correctamente.');
       } else {
+        _log('_openUrl', '⚠️ No se puede lanzar la URL.');
         if (mounted) _showErrorSnackBar('No se pudo abrir el enlace legal.');
       }
     } catch (e) {
+      _log('_openUrl', '❌ Error al abrir enlace: ${e.runtimeType} - $e');
       if (mounted) _showErrorSnackBar('Error al abrir el enlace: $e');
     }
   }
@@ -659,7 +660,7 @@ class _LoginScreenState extends State<LoginScreen>
         children: [
           const Icon(Icons.error_outline, color: Colors.red, size: 20),
           const SizedBox(width: 12),
-          // [LOG FORENSE] Eliminado el operador '!' para evitar warning de null safety.
+          // [LOG FORENSE] Usa '??' en lugar de '!' para evitar el warning de null safety.
           Expanded(
               child: Text(_errorMessage ?? 'Error desconocido',
                   style: const TextStyle(color: Colors.red, fontSize: 14))),
@@ -799,7 +800,6 @@ class _LoginScreenState extends State<LoginScreen>
         ),
         const Text(' • ', style: TextStyle(color: Colors.grey, fontSize: 12)),
         TextButton(
-          // LOG DE DEPURACIÓN: CORREGIDO el nombre del archivo (antes privacy-policy.html, ahora privacy.html)
           onPressed: _isLoading
               ? null
               : () => _openUrl('https://videitosapp.cl/privacy.html'),

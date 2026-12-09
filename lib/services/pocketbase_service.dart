@@ -3,7 +3,6 @@
 // Wrapper unificado que delega en ApiService y con logs forenses.
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io' show SocketException;
 
 import 'package:flutter/foundation.dart';
@@ -81,7 +80,6 @@ class PocketBaseService {
 
     try {
       // [LOG FORENSE] e.response en PB 0.24+ ya es Map<String, dynamic>.
-      // Eliminamos el 'is Map' y el 'as' cast innecesarios.
       final resMap = e.response;
       if (resMap.isNotEmpty) {
         statusCode = resMap['status'] ?? resMap['code'] ?? statusCode;
@@ -125,8 +123,6 @@ class PocketBaseService {
                 'Tiempo de espera agotado al conectar al servidor.'),
           );
 
-      // [LOG FORENSE] Eliminada la comprobación nula porque authWithPassword
-      // garantiza un RecordModel no nulo en esta versión de PB.
       _logSuccess('login', 'Login OK. Usuario: ${result.record.id}');
       return result.record;
     } on ClientException catch (e) {
@@ -360,7 +356,8 @@ class PocketBaseService {
     final String? userId = currentUserId;
 
     try {
-      final results = await Future.wait([
+      // [LOG FORENSE] Tipado explícito de Future.wait para evitar el warning de "unnecessary_cast".
+      final List<ResultList<RecordModel>?> results = await Future.wait([
         pb
             .collection('likes')
             .getList(filter: 'video = "$videoId"', perPage: 0),
@@ -373,9 +370,9 @@ class PocketBaseService {
             .getList(filter: 'video = "$videoId"', perPage: 0),
       ]).timeout(const Duration(seconds: 8));
 
-      final likesResult = results[0] as ResultList<RecordModel>;
-      final userLikeResult = results[1] as ResultList<RecordModel>?;
-      final commentsResult = results[2] as ResultList<RecordModel>;
+      final likesResult = results[0]!;
+      final userLikeResult = results[1];
+      final commentsResult = results[2]!;
 
       return {
         'likesCount': likesResult.totalItems,
