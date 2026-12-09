@@ -447,7 +447,9 @@ class _LoginScreenState extends State<LoginScreen>
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
+    // [LOG FORENSE] Eliminado el operador '!' porque AppLocalizations.of(context)
+    // ya devuelve un tipo no nulo. Esto elimina el último warning del archivo.
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       backgroundColor: Colors.black,
       body: SafeArea(
