@@ -1,18 +1,15 @@
 # ==============================================================================
-# 🛡️ [LOG][GITIGNORE - SEGURIDAD Y LIMPIEZA]
+# 🛡️ [LOG][GITIGNORE - SEGURIDAD Y LIMPIEZA DEFINITIVA]
 # Proyecto: Videitos App (cl.videitos.app)
-# Propósito: Evitar versionar binarios, caches, credenciales sensibles y
-# configuraciones locales. Garantiza que el repositorio sea seguro y ligero.
 #
-# ⚠️ ADVERTENCIA CRÍTICA: 
-# Si accidentalmente subes una llave privada (ej. .p8, .jks), Git la recordará 
-# en el historial. Deberás revocarla y usar `git rm --cached <archivo>` para 
-# eliminarla del rastreo actual.
+# ⚠️ REGLAS DE ORO:
+# 1. NUNCA subas keystores (.jks), llaves de Apple (.p8) ni certificados (.pem).
+# 2. NUNCA subas archivos key.properties o .env con secretos.
+# 3. Si subes algo por error, revócalo en el proveedor y usa git rm --cached.
 # ==============================================================================
 
 # ──────────────────────────────────────────────────────────────────────────────
 # [LOG][01 - FLUTTER / DART CORE]
-# Ignoramos archivos generados por el SDK de Flutter y Dart.
 # ──────────────────────────────────────────────────────────────────────────────
 .dart_tool/
 .packages
@@ -28,22 +25,24 @@ app.*.symbols
 app.*.map.json
 
 # ──────────────────────────────────────────────────────────────────────────────
-# [LOG][02 - GRADLE WRAPPER Y CACHES LOCALES]
-# Ignoramos los archivos de Gradle para que cada desarrollador use su versión.
+# [LOG][02 - GRADLE WRAPPER Y CACHES LOCALES DE ANDROID]
 # ──────────────────────────────────────────────────────────────────────────────
 .gradle/
+/android/.gradle/
 /captures/
+/android/captures/
 gradle-wrapper.jar
 gradlew
 gradlew.bat
 local.properties
+/android/local.properties
 
 # ──────────────────────────────────────────────────────────────────────────────
-# [LOG][03 - CÓDIGO GENERADO Y ARTEFACTOS NATIVOS (NDK/CMAKE/KOTLIN)]
-# Evitamos subir binarios compilados o archivos temporales de C/C++ y Kotlin.
+# [LOG][03 - ARTEFACTOS DE BUILD ANDROID (APK/AAB/DEX)]
 # ──────────────────────────────────────────────────────────────────────────────
 GeneratedPluginRegistrant.java
 .cxx/
+**/.cxx/
 **/build/
 **/.kotlin/
 **/*.dex
@@ -53,10 +52,20 @@ GeneratedPluginRegistrant.java
 **/*.aar
 **/*.so
 **/*.hprof
+**/*.signed.apk
+**/*.unsigned.apk
 
 # ──────────────────────────────────────────────────────────────────────────────
-# [LOG][04 - IDEs (ANDROID STUDIO / INTELLIJ / VS CODE)]
-# Cada desarrollador tiene su propia configuración de IDE.
+# [LOG][04 - ARTEFACTOS DE BUILD iOS (IPA/APP/DSYM)]
+# ──────────────────────────────────────────────────────────────────────────────
+**/*.ipa
+**/*.app
+**/*.dSYM
+**/*.xcarchive
+**/*.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist
+
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG][05 - IDEs (ANDROID STUDIO / INTELLIJ / VS CODE / XCODE)]
 # ──────────────────────────────────────────────────────────────────────────────
 .idea/
 *.iml
@@ -64,24 +73,31 @@ GeneratedPluginRegistrant.java
 *.iws
 .DS_Store
 .vscode/
+*.xcuserstate
+**/xcuserdata/
 
 # ──────────────────────────────────────────────────────────────────────────────
-# [LOG][05 - FIRMA ANDROID Y CREDENCIALES CRÍTICAS]
-# ⚠️ NUNCA subas keystores, contraseñas o archivos de firma a GitHub.
+# [LOG][06 - FIRMA ANDROID (KEYSTORE + KEY.PROPERTIES) - CRÍTICO]
+# ⚠️ NUNCA subas keystores ni contraseñas. Si se filtran, revócalos.
 # ──────────────────────────────────────────────────────────────────────────────
 key.properties
-android/key.properties
 **/key.properties
 *.keystore
 *.jks
+**/*.keystore
+**/*.jks
 *.p12
 *.pfx
 *.pepk
-android/keystore/
-**/android/keystore/
+*.pem
+**/*.pem
+
+# [LOG] Keystore nuevo (post-reset de Google Play)
+nuevo-upload-key.jks
+**/nuevo-upload-key.jks
 
 # ──────────────────────────────────────────────────────────────────────────────
-# [LOG][06 - iOS (XCODE / COCOAPODS / FIRMA APPLE)]
+# [LOG][07 - iOS / COCOAPODS / FIRMA APPLE - CRÍTICO]
 # ⚠️ NUNCA subas llaves .p8 ni perfiles de aprovisionamiento.
 # ──────────────────────────────────────────────────────────────────────────────
 ios/Pods/
@@ -89,41 +105,102 @@ ios/.symlinks/
 ios/Flutter/Flutter.framework
 ios/Flutter/Flutter.podspec
 ios/Flutter/App.framework
-ios/Runner.xcworkspace/xcuserdata/
 ios/Flutter/Generated.xcconfig
 ios/Flutter/flutter_export_environment.sh
+ios/Runner.xcworkspace/xcuserdata/
 
-# Credenciales de Apple (CUIDADO EXTREMO)
+# Credenciales de Apple (EXTREMA PRECAUCIÓN)
 *.p8
 *.mobileprovision
 *.cer
+*.certSigningRequest
 ios_distribution_private_key
 ios_distribution_private_key.pub
 
-# ⚠️ IMPORTANTE: NO ignorar ios/Flutter/AppFrameworkInfo.plist
-# ⚠️ IMPORTANTE: NO ignorar ios/Runner/Runner.entitlements
+# ⚠️ NO IGNORAR (necesarios para el build):
+# ios/Flutter/AppFrameworkInfo.plist
+# ios/Runner/Runner.entitlements
+# ios/Podfile.lock
+# ios/Runner/Assets.xcassets/
 
 # ──────────────────────────────────────────────────────────────────────────────
-# [LOG][07 - SECRETOS LOCALES Y ARCHIVOS DE ENTORNO / FIREBASE]
-# Evitamos subir configuraciones que contienen claves de API o secretos.
+# [LOG][08 - SECRETOS LOCALES Y FIREBASE]
 # ──────────────────────────────────────────────────────────────────────────────
 .env
 .env.*
+.env.local
+.env.production
 !.env.example
 google-services.json
 **/google-services.json
 GoogleService-Info.plist
 **/GoogleService-Info.plist
 firebase.json
+.firebaserc
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
 
 # ──────────────────────────────────────────────────────────────────────────────
-# [LOG][08 - OTROS ARCHIVOS DE SISTEMA Y BASURA]
-# Archivos temporales, logs y backups que no deben estar en el repo.
+# [LOG][09 - BASURA DEL SISTEMA Y RESPALDOS]
 # ──────────────────────────────────────────────────────────────────────────────
 *.log
 *.swp
+*.swo
 *.class
 *.bak
+*~
+Thumbs.db
+
+# [LOG] Archivos de diagnóstico y logs de keytool
+keytool_output*.txt
+**/keytool_output*.txt
+*.hprof
 
 # [LOG] Repositorio de respaldo local (NUNCA subir)
 videitos_app_nuevo_backup.git/
+
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG][10 - RESPALDOS Y ARCHIVOS TEMPORALES DE COMPILACIÓN]
+# ──────────────────────────────────────────────────────────────────────────────
+*.orig
+*.rej
+*.tmp
+*.temp
+*.cache
+
+# [LOG] Archivos de sistema macOS (si en algún momento compilas en Mac)
+.AppleDouble
+.LSOverride
+Icon?
+._*
+
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG][11 - EXCEPCIONES: Archivos Firebase necesarios para CI/CD - CRÍTICO]
+# ──────────────────────────────────────────────────────────────────────────────
+# ⚠️ ¿POR QUÉ ESTOS SÍ SE SUBEN?
+# Estos 3 archivos contienen claves PÚBLICAS de Firebase (API keys que ya están
+# embebidas en el APK/IPA). NO son secretos como el keystore o el .p8.
+# Si no se suben, Codemagic fallará con "firebase_options.dart not found".
+#
+# El signo "!" le dice a Git: "ignora la regla anterior para este archivo".
+# ──────────────────────────────────────────────────────────────────────────────
+!lib/firebase_options.dart
+!android/app/google-services.json
+!firebase.json
+
+# ──────────────────────────────────────────────────────────────────────────────
+# [LOG][12 - VERIFICACIÓN FINAL: Lo que NUNCA debe subirse]
+# ──────────────────────────────────────────────────────────────────────────────
+# Esta sección es solo documentación. El .gitignore ya los bloquea arriba.
+#
+# ❌ NUNCA SUBIR (verificar con `git status --ignored`):
+#    - android/key.properties
+#    - android/app/*.jks
+#    - android/app/*.keystore
+#    - *.pem
+#    - *.p8
+#    - *.p12
+#    - ios_distribution_private_key
+#    - .env*
+#    - videitos_app_nuevo_backup.git/

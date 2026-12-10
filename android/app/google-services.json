@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "511045148183",
+    "project_id": "videitos-produccion",
+    "storage_bucket": "videitos-produccion.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:511045148183:android:ff3827247fd2eb70f98652",
+        "android_client_info": {
+          "package_name": "cl.videitos.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAVviot_mzGEUyiZJ8OBVjjThDd0-AyC_E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

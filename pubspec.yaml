@@ -4,8 +4,8 @@ publish_to: 'none'
 
 # ═══════════════════════════════════════════════════════════════════════════
 # [LOG][01 - VERSIONADO]
-# SemVer + VersionCode de Android (7.0.4+1000006).
-# [LOG] CRÍTICO: Mantenemos el build 1000006. Si necesitas subir otro 
+# SemVer + VersionCode de Android (7.0.4+1000007).
+# [LOG] CRÍTICO: Mantenemos el build 1000007. Si necesitas subir otro
 # build a TestFlight o App Store, recuerda incrementar este número.
 # ═══════════════════════════════════════════════════════════════════════════
 version: 7.0.4+1000007
@@ -51,12 +51,13 @@ dependencies:
   # app_links intercepta la redirección de Google (cl.videitos.app://auth-callback).
   flutter_custom_tabs: ^2.2.0
   url_launcher: ^6.3.2
-  app_links: ^6.0.1 
+  app_links: ^6.0.1
 
-  # [LOG][CRÍTICO - NUEVO] Paquete oficial de Apple para el inicio de sesión nativo.
-  # Requiere configuración en Xcode (Signing & Capabilities) y Apple Developer.
-  # Este paquete se comunica directo con el sistema operativo iOS/macOS.
-  sign_in_with_apple: ^6.1.1
+  # [LOG][CRÍTICO - ACTUALIZADO] Paquete oficial de Apple actualizado a 8.x
+  # para evitar el error "The 'org.jetbrains.kotlin.android' plugin is no longer 
+  # required for Kotlin support since AGP 9.0". Esta versión ya usa el nuevo
+  # sistema de plugins de Flutter y es compatible con AGP 9.
+  sign_in_with_apple: ^8.2.0
 
   # --- [LOG][03.F - REPRODUCCIÓN DE VIDEO] ---
   video_player: ^2.13.0
