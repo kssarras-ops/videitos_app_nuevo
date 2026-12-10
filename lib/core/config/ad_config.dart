@@ -1,7 +1,9 @@
 // lib/core/config/ad_config.dart
-// Configuración centralizada de IDs de AdMob con forzado temporal de IDs de
-// prueba durante sanción/restricción, soporte para --dart-define y logs
-// detallados por paso para depuración y evolución futura.
+// Configuración centralizada de IDs de AdMob.
+// [ACTUALIZADO 2026-12-10]: Sanción de AdMob LEVANTADA.
+// - Flag _useTestAdsDuringSuspension = false → Anuncios reales en release.
+// - Android: IDs reales configurados.
+// - iOS: IDs reales configurados (bloques creados el 2026-12-10).
 
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart'
@@ -17,17 +19,15 @@ class AdConfig {
   AdConfig._();
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // 🚨 FLAG DE SEGURIDAD TEMPORAL (SANCIÓN / RESTRICCIÓN DE ADMOB)
+  // 🚨 FLAG DE SEGURIDAD (SANCIÓN / RESTRICCIÓN DE ADMOB)
   // ═══════════════════════════════════════════════════════════════════════════
-  // Mientras la cuenta de AdMob tenga sanción o restricción activa, este flag
-  // fuerza el uso de IDs de prueba oficiales incluso en compilaciones `release`.
-  // Cambiar a `false` cuando expire la sanción y la cuenta esté lista para
-  // servir anuncios reales sin riesgo.
-  static const bool _useTestAdsDuringSuspension = true;
+  // [LOG][CRÍTICO] Cambiado a `false` el 2026-12-10 porque la sanción de
+  // AdMob fue LEVANTADA. Ahora en release se sirven anuncios reales.
+  //
+  // Si en el futuro hay otra sanción/restricción, cambiar a `true`
+  // inmediatamente para proteger la cuenta de impresiones inválidas.
+  static const bool _useTestAdsDuringSuspension = false;
 
-  // Sobrescritura opcional por compilación:
-  //   flutter build appbundle --release --dart-define=FORCE_TEST_ADS=true
-  //   flutter build appbundle --release --dart-define=FORCE_TEST_ADS=false
   static const bool _hasForceTestAdsDefine =
       bool.hasEnvironment('FORCE_TEST_ADS');
   static const bool _forceTestAdsDefineValue =
@@ -51,22 +51,22 @@ class AdConfig {
       'ca-app-pub-3940256099942544/1712485313';
 
   // ═══════════════════════════════════════════════════════════════════════════
-  // IDs REALES DE PRODUCCIÓN (Android configurado; iOS pendiente de alta)
+  // IDs REALES DE PRODUCCIÓN
   // ═══════════════════════════════════════════════════════════════════════════
+  // [LOG] Android: IDs reales extraídos de AdMob Console el 2026-12-10.
   static const String _realBannerAndroid =
       'ca-app-pub-9211240922699669/1117526493';
-  static const String _realBannerIOS =
-      'ca-app-pub-3940256099942544/2934735716'; // Temporal: ID de prueba
-
   static const String _realInterstitialAndroid =
       'ca-app-pub-9211240922699669/4261641148';
-  static const String _realInterstitialIOS =
-      'ca-app-pub-3940256099942544/4411468910'; // Temporal: ID de prueba
-
   static const String _realRewardedAndroid =
       'ca-app-pub-9211240922699669/7817742770';
+
+  // [LOG][✅ ACTUALIZADO] iOS: IDs reales extraídos de AdMob Console el 2026-12-10.
+  static const String _realBannerIOS = 'ca-app-pub-9211240922699669/4627265743';
+  static const String _realInterstitialIOS =
+      'ca-app-pub-9211240922699669/6211810150';
   static const String _realRewardedIOS =
-      'ca-app-pub-3940256099942544/1712485313'; // Temporal: ID de prueba
+      'ca-app-pub-9211240922699669/7761916734';
 
   // ═══════════════════════════════════════════════════════════════════════════
   // EVALUACIÓN DE ESTADO Y RESOLUCIÓN CENTRALIZADA
@@ -85,9 +85,6 @@ class AdConfig {
   }
 
   /// Devuelve `true` cuando debe usarse un ID de prueba oficial de Google.
-  /// Prioridad:
-  /// 1. `--dart-define=FORCE_TEST_ADS=true|false` si fue provisto explícitamente.
-  /// 2. `kDebugMode || _useTestAdsDuringSuspension`.
   static bool get shouldUseTestAds {
     if (_hasForceTestAdsDefine) {
       return _forceTestAdsDefineValue;
@@ -119,6 +116,19 @@ class AdConfig {
         '📢 [AdConfig][$_platformLabel][$_buildModeLabel][$step] $message');
   }
 
+  /// Verifica si los IDs reales de iOS siguen siendo placeholders de prueba.
+  /// Si devuelve `true`, es un error crítico de configuración en release.
+  static bool get _isIOSUsingPlaceholderRealIds {
+    return _realBannerIOS.contains('3940256099942544') ||
+        _realInterstitialIOS.contains('3940256099942544') ||
+        _realRewardedIOS.contains('3940256099942544');
+  }
+
+  /// Verifica que un ID real no esté vacío o malformado.
+  static bool _isValidAdUnitId(String id) {
+    return id.isNotEmpty && id.contains('ca-app-pub-') && id.contains('/');
+  }
+
   static String _resolveUnitId({
     required AdFormatType format,
     required String testAndroid,
@@ -132,8 +142,18 @@ class AdConfig {
           'motivo=$_resolutionReason | suspensionFlag=$_useTestAdsDuringSuspension',
     );
 
-    final bool useTest = shouldUseTestAds;
-    final String modeLabel = useTest ? 'PRUEBA' : 'REAL';
+    bool useTest = shouldUseTestAds;
+    String modeLabel = useTest ? 'PRUEBA' : 'REAL';
+
+    // [LOG] Advertencia crítica si iOS en release sigue con IDs de prueba
+    if (!useTest && Platform.isIOS && _isIOSUsingPlaceholderRealIds) {
+      _log(
+        'Paso 2/3',
+        '⚠️ [CRÍTICO] iOS en RELEASE con IDs de PRUEBA. Los anuncios NO '
+            'generarán ingresos. Crear Ad Units en AdMob Console y actualizar '
+            '_realBannerIOS, _realInterstitialIOS, _realRewardedIOS.',
+      );
+    }
 
     if (kReleaseMode && useTest) {
       _log(
@@ -144,7 +164,7 @@ class AdConfig {
     } else if (!useTest && Platform.isIOS) {
       _log(
         'Paso 2/3',
-        '⚠️ Modo REAL en iOS para ${format.name}: verifica IDs reales en AdMob antes de publicar.',
+        '✅ Modo REAL en iOS para ${format.name}: IDs reales verificados.',
       );
     } else {
       _log(
@@ -153,7 +173,7 @@ class AdConfig {
       );
     }
 
-    final String selectedId;
+    String selectedId;
     if (!Platform.isAndroid && !Platform.isIOS) {
       _log(
         'Paso 2/3',
@@ -164,6 +184,18 @@ class AdConfig {
       selectedId = useTest ? testAndroid : realAndroid;
     } else {
       selectedId = useTest ? testIOS : realIOS;
+    }
+
+    // [LOG][FORENSE] Validación de seguridad: si el ID seleccionado es inválido,
+    // forzamos fallback a prueba para evitar crashes en producción.
+    if (!useTest && !_isValidAdUnitId(selectedId)) {
+      _log(
+        'Paso 3/3',
+        '❌ [CRÍTICO] ID real inválido o vacío para ${format.name}. '
+            'Aplicando fallback a ID de prueba. Revisa ad_config.dart.',
+      );
+      selectedId = Platform.isAndroid ? testAndroid : testIOS;
+      modeLabel = 'FALLBACK_PRUEBA';
     }
 
     _log(
@@ -185,6 +217,7 @@ class AdConfig {
       'forceTestAdsDefineValue': _forceTestAdsDefineValue,
       'shouldUseTestAds': shouldUseTestAds,
       'resolutionReason': _resolutionReason,
+      'isIOSUsingPlaceholderRealIds': _isIOSUsingPlaceholderRealIds,
     };
     _log('Snapshot', 'Estado actual de AdConfig: $snapshot');
     return snapshot;

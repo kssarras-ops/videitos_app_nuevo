@@ -31,19 +31,18 @@
 		<!-- ═══════════════════════════════════════════════════════════════════
 		     2. SEGURIDAD Y CUMPLIMIENTO (Codemagic / App Store Connect)
 		     ═══════════════════════════════════════════════════════════════════ -->
-		<!-- [LOG][CRÍTICO] Evita el error "Missing Compliance" en App Store Connect.
-		     Le dice a Apple que la app usa cifrado estándar (HTTPS) pero no cifrado propietario. -->
+		<!-- [LOG][CRÍTICO] Evita el error "Missing Compliance" en App Store Connect. -->
 		<key>ITSAppUsesNonExemptEncryption</key>
 		<false/>
 
-		<!-- [LOG] Declara que la app requiere arquitectura de 64 bits (obligatorio en iOS moderno) -->
+		<!-- [LOG] Declara que la app requiere arquitectura de 64 bits -->
 		<key>UIRequiredDeviceCapabilities</key>
 		<array>
 			<string>arm64</string>
 		</array>
 
 		<!-- ═══════════════════════════════════════════════════════════════════
-		     3. DEEP LINK PARA OAUTH2 (Google y Apple Login)
+		     3. DEEP LINK PARA OAUTH2 (Google Login)
 		     ═══════════════════════════════════════════════════════════════════ -->
 		<!-- [LOG][CRÍTICO] Permite que SafariView capture la redirección de Google 
 		     y la devuelva a la aplicación. El esquema DEBE COINCIDIR con tu Bundle ID. -->
@@ -90,7 +89,7 @@
 		</array>
 
 		<!-- [LOG][CRÍTICO] iPad: Apple EXIGE las 4 orientaciones para soportar 
-		     Multitasking (Split View). Este fue el motivo del error ITMS-90474. -->
+		     Multitasking (Split View). Evita el error ITMS-90474. -->
 		<key>UISupportedInterfaceOrientations~ipad</key>
 		<array>
 			<string>UIInterfaceOrientationPortrait</string>
@@ -139,5 +138,19 @@
 		<string>Main</string>
 		<key>LSRequiresIPhoneOS</key>
 		<true/>
+
+		<!-- ═══════════════════════════════════════════════════════════════════
+		     7. ADMOB — APP ID (CRÍTICO - AÑADIDO 2026-12-10)
+		     ═══════════════════════════════════════════════════════════════════ -->
+		<!-- [LOG][CRÍTICO] Sin esta clave, la app CRASHEA al intentar cargar
+		     anuncios en iOS. El ID debe tener la virgulilla (~), NO barra (/).
+		     Este es el App ID de iOS que creaste en AdMob Console el 2026-12-10. -->
+		<key>GADApplicationIdentifier</key>
+		<string>ca-app-pub-9211240922699669~3823826677</string>
+
+		<!-- [LOG] Desactiva la recopilación automática de datos de AdMob en debug.
+		     En producción, AdMob pedirá consentimiento vía UMP (Google's User Messaging Platform). -->
+		<key>GADDelayAppMeasurementInit</key>
+		<false/>
 	</dict>
 </plist>

@@ -56,13 +56,14 @@
              enableOnBackInvokedCallback="true": Habilita el gesto de "atrás" predictivo en Android 13+. -->
         
         <!-- ═══════════════════════════════════════════════════════════════
-             3. ADMOB APP ID
+             3. ADMOB APP ID — [ACTUALIZADO 2026-12-10] SANCIÓN LEVANTADA
              ═══════════════════════════════════════════════════════════════ -->
-        <!-- [LOG] MANTENER EL ID DE PRUEBA hasta que expire la sanción de AdMob.
-             Reemplazar por el real (ca-app-pub-9211240922699669~5270550616) cuando esté levantada. -->
+        <!-- [LOG][CRÍTICO] Se reemplazó el ID de PRUEBA por el ID REAL de producción.
+             El ID de prueba (ca-app-pub-3940256099942544~3347511713) ya no se usa.
+             Verificar en AdMob Console que el ID real esté activo antes de subir a Play Console. -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713"/> 
+            android:value="ca-app-pub-9211240922699669~5270550616"/> 
 
         <!-- [LOG] Requerido por Firebase y AdMob para verificar la versión de GMS -->
         <meta-data
