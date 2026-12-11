@@ -1,6 +1,6 @@
 # ==============================================================================
 # 🚀 CONFIGURACIÓN DE CODEMAGIC - VIDEITOS APP
-# Arquitectura optimizada con caché, logs detallados y verificación estricta.
+# Arquitectura optimizada con caché, logs forenses y firma automática por API Key.
 # ==============================================================================
 
 workflows:
@@ -28,7 +28,9 @@ workflows:
     scripts:
       - name: Inject Firebase Configuration
         script: |
+          echo "=================================================="
           echo "🔐 [LOG][Android] Inyectando lib/firebase_options.dart..."
+          echo "=================================================="
           echo "$FIREBASE_OPTIONS_DART" > $CM_BUILD_DIR/lib/firebase_options.dart
           
           if [ ! -s "$CM_BUILD_DIR/lib/firebase_options.dart" ]; then
@@ -43,7 +45,9 @@ workflows:
 
       - name: Ensure AGP compatibility
         script: |
+          echo "=================================================="
           echo "🔧 [LOG][Android] Verificando compatibilidad de AGP..."
+          echo "=================================================="
           if ! grep -q "android.newDsl=false" android/gradle.properties; then
             echo "android.newDsl=false" >> android/gradle.properties
             echo "✅ [LOG][Android] android.newDsl=false inyectado."
@@ -51,17 +55,23 @@ workflows:
 
       - name: Clean Gradle cache
         script: |
+          echo "=================================================="
           echo "🧹 [LOG][Android] Limpiando caché de Gradle..."
+          echo "=================================================="
           cd android && ./gradlew clean && cd ..
 
       - name: Get Flutter packages
         script: |
+          echo "=================================================="
           echo "📦 [LOG][Android] Obteniendo paquetes de Flutter..."
+          echo "=================================================="
           flutter packages pub get
 
       - name: Build AAB with Flutter
         script: |
+          echo "=================================================="
           echo "🚀 [LOG][Android] Compilando App Bundle..."
+          echo "=================================================="
           flutter build appbundle --release
 
     artifacts:
@@ -94,12 +104,16 @@ workflows:
     scripts:
       - name: Inject Firebase Configuration
         script: |
+          echo "=================================================="
           echo "🔐 [LOG][iOS Setup] Inyectando firebase_options.dart..."
+          echo "=================================================="
           echo "$FIREBASE_OPTIONS_DART" > $CM_BUILD_DIR/lib/firebase_options.dart
 
       - name: Keep machine alive for VNC
         script: |
+          echo "=================================================="
           echo "🖥️ [LOG][iOS Setup] Máquina lista para VNC. Esperando..."
+          echo "=================================================="
           sleep 3600
 
   # ─────────────────────────────────────────────────────────────────────────
@@ -109,12 +123,11 @@ workflows:
     name: iOS Release (TestFlight)
     instance_type: mac_mini_m2
     max_build_duration: 120
-    integrations:
-      app_store_connect: Codemagic-v2
     environment:
       flutter: 3.50.0
       groups:
         - firebase_credentials
+        - appstore_credentials # [LOG][CRÍTICO] Grupo con las 3 variables del .p8
 
     cache:
       cache_paths:
@@ -125,7 +138,9 @@ workflows:
       # [LOG] 1. Inyectar Firebase
       - name: Inject Firebase Configuration
         script: |
+          echo "=================================================="
           echo "🔐 [LOG][iOS] Inyectando firebase_options.dart..."
+          echo "=================================================="
           echo "$FIREBASE_OPTIONS_DART" > $CM_BUILD_DIR/lib/firebase_options.dart
           
           if [ ! -s "$CM_BUILD_DIR/lib/firebase_options.dart" ]; then
@@ -137,7 +152,9 @@ workflows:
       # [LOG] 2. Asegurar que el Podfile existe
       - name: Ensure Podfile exists
         script: |
+          echo "=================================================="
           echo "🔧 [LOG][iOS] Verificando la existencia del Podfile..."
+          echo "=================================================="
           if [ ! -f "ios/Podfile" ]; then
             echo "⚠️ [LOG][iOS] Podfile no encontrado. Creando uno estándar..."
             cat > ios/Podfile << 'EOF'
@@ -190,7 +207,9 @@ workflows:
       # [LOG] 3. Preparar archivos de configuración
       - name: Prepare Flutter iOS Build Files
         script: |
+          echo "=================================================="
           echo "🛠️ [LOG][iOS] Preparando archivos de configuración..."
+          echo "=================================================="
           flutter precache --ios
           flutter clean
           flutter pub get
@@ -211,30 +230,41 @@ workflows:
       # [LOG] 4. Instalar CocoaPods manualmente
       - name: Install CocoaPods dependencies
         script: |
+          echo "=================================================="
           echo "🍫 [LOG][iOS] Ejecutando pod install manualmente..."
+          echo "=================================================="
           cd ios && pod install --repo-update
 
-      # [LOG] 5. Firma automática
+      # [LOG] 5. Firma automática usando variables de entorno
       - name: Fetch signing files
         script: |
+          echo "=================================================="
           echo "📜 [LOG][iOS] Obteniendo perfiles de aprovisionamiento..."
+          echo "=================================================="
+          # [LOG] Usa la variable de entorno APP_STORE_CONNECT_PRIVATE_KEY para autenticarse
           app-store-connect fetch-signing-files "cl.videitos.app" --type IOS_APP_STORE --create
 
       - name: Set up keychain and certificates
         script: |
+          echo "=================================================="
           echo "🔐 [LOG][iOS] Inicializando llavero..."
+          echo "=================================================="
           keychain initialize
           keychain add-certificates
 
       - name: Use Xcode profiles
         script: |
+          echo "=================================================="
           echo "⚙️ [LOG][iOS] Aplicando perfiles al proyecto Xcode..."
+          echo "=================================================="
           xcode-project use-profiles --project ios/Runner.xcodeproj --archive-method app-store
 
       # [LOG] 6. Compilar
       - name: Build iOS IPA
         script: |
+          echo "=================================================="
           echo "🚀 [LOG][iOS] Compilando IPA de producción..."
+          echo "=================================================="
           flutter build ipa --release
 
     artifacts:
@@ -242,5 +272,8 @@ workflows:
 
     publishing:
       app_store_connect:
-        auth: integration
+        # [LOG] Autenticación usando las variables del grupo appstore_credentials
+        api_key: $APP_STORE_CONNECT_PRIVATE_KEY
+        key_id: $APP_STORE_CONNECT_KEY_IDENTIFIER
+        issuer_id: $APP_STORE_CONNECT_ISSUER_ID
         submit_to_testflight: true
