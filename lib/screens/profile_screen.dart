@@ -1,7 +1,6 @@
 // lib/screens/profile_screen.dart
 // Perfil de usuario — Videitos App
-// Logs estructurados por etapa, manejo seguro de async/BuildContext,
-// compatibilidad con APIs modernas de share_plus y respaldo i18n a futuro.
+// Versión definitiva con logs forenses, URLs corregidas y manejo seguro de async/BuildContext.
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -14,7 +13,6 @@ import '../services/pocketbase_service.dart';
 import '../l10n/app_localizations.dart';
 import 'login_screen.dart';
 import 'user_videos_screen.dart';
-import 'report_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -30,17 +28,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   // ─── URLS OFICIALES DE PRODUCCIÓN ──────────────────────────────────────────
   static const String _urlTerminos = 'https://videitosapp.cl/terms.html';
-  static const String _urlPoliticas =
-      'https://videitosapp.cl/privacy-policy.html';
+  static const String _urlPoliticas = 'https://videitosapp.cl/privacy.html';
   static const String _urlBorradoDatos =
       'https://videitosapp.cl/eliminar-cuenta.html';
   static const String _urlReporteProblemas =
-      'https://forms.gle/JmVaP7aTNJ2mbnMr6';
+      'https://docs.google.com/forms/d/e/1FAIpQLSfKwQr_3krJxYSvgDsE8F3MZWrAtQrSMUd8FpcjAZBaYI-jFg/viewform';
   static const String _urlDescargaApp = 'https://videitosapp.cl';
 
-  // ─── LOGS ESTRUCTURADOS ────────────────────────────────────────────────────
+  // ─── LOGS FORENSES ─────────────────────────────────────────────────────────
   void _log(String step, String message) {
-    debugPrint('👤 [ProfileScreen][$step] $message');
+    debugPrint('🩺 [ProfileScreen][$step] $message');
+  }
+
+  void _logSuccess(String step, String message) {
+    debugPrint('✅ [ProfileScreen][$step] $message');
   }
 
   void _logWarn(String step, String message) {
@@ -54,16 +55,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (stack != null) debugPrint('   → stack: $stack');
   }
 
-  // ─── HELPERS I18N (PREPARADO PARA FUTURAS CLAVES .ARB) ─────────────────────
+  // ─── HELPERS I18N ──────────────────────────────────────────────────────────
   String _cancelLabel(AppLocalizations? l10n) => l10n?.cancel ?? 'Cancelar';
   String _acceptLabel(AppLocalizations? l10n) => l10n?.accept ?? 'Aceptar';
   String _logoutLabel(AppLocalizations? l10n) => 'Cerrar sesión';
 
-  // ─── INICIALIZACIÓN Y CARGA DE VERSIÓN ─────────────────────────────────────
+  // ─── INICIALIZACIÓN ────────────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
-    _log('initState', 'Iniciando ProfileScreen...');
+    _log('initState', 'Inicializando ProfileScreen...');
     _cargarVersionApp();
   }
 
@@ -80,13 +81,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final formattedVersion =
           '${packageInfo.version} (${packageInfo.buildNumber})';
       setState(() => _appVersion = formattedVersion);
-      _log('_cargarVersionApp', '[Paso 2/2] ✅ Versión cargada: $_appVersion');
+      _logSuccess(
+          '_cargarVersionApp', '[Paso 2/2] Versión cargada: $_appVersion');
     } catch (e, stack) {
       _logError('_cargarVersionApp',
           '[Paso 2/2] Error al consultar PackageInfo.', e, stack);
-      if (mounted) {
-        setState(() => _appVersion = '1.0.0');
-      }
+      if (mounted) setState(() => _appVersion = '1.0.0');
     }
   }
 
@@ -112,7 +112,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return _userEmail;
   }
 
-  // ─── NAVEGACIÓN Y ENLACES EXTERNOS ─────────────────────────────────────────
+  // ─── APERTURA DE ENLACES EXTERNOS ──────────────────────────────────────────
   Future<void> _abrirEnlaceWeb(String urlString, BuildContext context) async {
     _log('_abrirEnlaceWeb', '[Paso 1/3] Parseando URI: $urlString');
     final Uri? url = Uri.tryParse(urlString);
@@ -138,16 +138,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (!launched) {
         throw StateError('launchUrl devolvió false para: $urlString');
       }
-      _log('_abrirEnlaceWeb', '[Paso 3/3] ✅ Enlace abierto correctamente.');
+      _logSuccess(
+          '_abrirEnlaceWeb', '[Paso 3/3] Enlace abierto correctamente.');
     } catch (e, stack) {
       _logError('_abrirEnlaceWeb', 'Fallo al abrir enlace externo: $urlString',
           e, stack);
       if (context.mounted) {
-        _showSnackBar(
-          context,
-          'No se pudo abrir el enlace: $urlString',
-          isError: true,
-        );
+        _showSnackBar(context, 'No se pudo abrir el enlace: $urlString',
+            isError: true);
       }
     }
   }
@@ -231,6 +229,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _isSigningOut = true);
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
 
     try {
       _log('_cerrarSesion',
@@ -248,38 +247,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
       _log('_cerrarSesion',
           '[Paso 4/4] Redirigiendo a LoginScreen y limpiando pila...');
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Sesión cerrada con éxito'),
+          backgroundColor: Colors.green,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
       navigator.pushAndRemoveUntil(
         MaterialPageRoute(builder: (_) => const LoginScreen()),
         (route) => false,
       );
-
-      if (context.mounted) {
-        _showSnackBar(context, 'Sesión cerrada con éxito', isError: false);
-      }
-      _log('_cerrarSesion', '[Paso 4/4] ✅ Sesión cerrada correctamente.');
+      _logSuccess('_cerrarSesion', '[Paso 4/4] Sesión cerrada correctamente.');
     } catch (e, stack) {
       _logError(
           '_cerrarSesion', 'Error durante el cierre de sesión.', e, stack);
       if (context.mounted) {
-        _showSnackBar(
-          context,
-          'Error al cerrar sesión. Intenta nuevamente.',
-          isError: true,
-        );
+        _showSnackBar(context, 'Error al cerrar sesión. Intenta nuevamente.',
+            isError: true);
       }
     } finally {
-      if (mounted) {
-        setState(() => _isSigningOut = false);
-      }
+      if (mounted) setState(() => _isSigningOut = false);
     }
   }
 
   // ─── SNACKBARS ─────────────────────────────────────────────────────────────
-  void _showSnackBar(
-    BuildContext context,
-    String message, {
-    required bool isError,
-  }) {
+  void _showSnackBar(BuildContext context, String message,
+      {required bool isError}) {
     if (!context.mounted) return;
     _log('_showSnackBar', '(${isError ? "ERROR" : "INFO"}) $message');
     ScaffoldMessenger.of(context)
@@ -288,10 +282,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         SnackBar(
           content: Row(
             children: [
-              Icon(
-                isError ? Icons.error_outline : Icons.check_circle_outline,
-                color: Colors.white,
-              ),
+              Icon(isError ? Icons.error_outline : Icons.check_circle_outline,
+                  color: Colors.white),
               const SizedBox(width: 12),
               Expanded(child: Text(message)),
             ],
@@ -319,20 +311,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _log('_compartirPerfil',
           '[Paso 2/2] Invocando SharePlus.instance.share...');
       await SharePlus.instance.share(
-        ShareParams(
-          text: mensaje,
-          subject: 'Mi perfil en Videitos',
-        ),
+        ShareParams(text: mensaje, subject: 'Mi perfil en Videitos'),
       );
-      _log('_compartirPerfil', '[Paso 2/2] ✅ Acción de compartir completada.');
+      _logSuccess(
+          '_compartirPerfil', '[Paso 2/2] Acción de compartir completada.');
     } catch (e, stack) {
       _logError('_compartirPerfil', 'Error al compartir perfil.', e, stack);
       if (mounted) {
-        _showSnackBar(
-          context,
-          'No se pudo abrir el menú para compartir.',
-          isError: true,
-        );
+        _showSnackBar(context, 'No se pudo abrir el menú para compartir.',
+            isError: true);
       }
     }
   }
@@ -407,20 +394,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Text(
               initial,
               style: const TextStyle(
-                fontSize: 36,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
+                  fontSize: 36,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black),
             ),
           ),
           const SizedBox(height: 12),
           Text(
             displayName,
             style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
-            ),
+                fontSize: 22, fontWeight: FontWeight.w600, color: Colors.white),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 4),
@@ -461,12 +444,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             icon: Icons.flag_outlined,
             iconColor: Colors.orangeAccent,
             title: 'Reportar un problema',
+            subtitle: 'Enviar sugerencia o reporte',
+            trailing: const Icon(Icons.open_in_browser_outlined, size: 20),
             onTap: () {
-              _log('_buildOptionsList', 'Navegando a ReportScreen...');
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const ReportScreen()),
-              );
+              _log('_buildOptionsList',
+                  'Abriendo formulario externo: $_urlReporteProblemas');
+              _abrirEnlaceWeb(_urlReporteProblemas, context);
             },
           ),
           _divider(),
@@ -492,11 +475,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             iconColor: Colors.grey,
             title: 'Eliminar cuenta y datos asociados',
             subtitle: 'Eliminación permanente de todos tus datos',
-            trailing: const Icon(
-              Icons.open_in_browser_outlined,
-              size: 20,
-              color: Colors.grey,
-            ),
+            trailing: const Icon(Icons.open_in_browser_outlined,
+                size: 20, color: Colors.grey),
             onTap: () => _abrirEnlaceWeb(_urlBorradoDatos, context),
           ),
           _divider(),
@@ -512,10 +492,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             icon: Icons.logout,
             iconColor: Colors.red,
             title: _isSigningOut ? 'Cerrando sesión...' : 'Cerrar sesión',
-            titleStyle: const TextStyle(
-              color: Colors.red,
-              fontWeight: FontWeight.bold,
-            ),
+            titleStyle:
+                const TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
             onTap: _isSigningOut ? null : () => _cerrarSesion(context),
           ),
         ],
@@ -534,15 +512,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }) {
     return ListTile(
       leading: Icon(icon, color: iconColor, size: 24),
-      title: Text(
-        title,
-        style: titleStyle ?? const TextStyle(color: Colors.white),
-      ),
+      title: Text(title,
+          style: titleStyle ?? const TextStyle(color: Colors.white)),
       subtitle: subtitle != null
-          ? Text(
-              subtitle,
-              style: const TextStyle(color: Colors.grey, fontSize: 12),
-            )
+          ? Text(subtitle,
+              style: const TextStyle(color: Colors.grey, fontSize: 12))
           : null,
       trailing: trailing ?? const Icon(Icons.chevron_right, color: Colors.grey),
       onTap: onTap,
@@ -563,10 +537,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final versionText =
         _appVersion.isNotEmpty ? 'Versión $_appVersion' : 'Cargando versión...';
     return Center(
-      child: Text(
-        versionText,
-        style: const TextStyle(color: Colors.grey, fontSize: 12),
-      ),
+      child: Text(versionText,
+          style: const TextStyle(color: Colors.grey, fontSize: 12)),
     );
   }
 
@@ -588,10 +560,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const Text(
                 'Inicia sesión para ver tu perfil',
                 style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),

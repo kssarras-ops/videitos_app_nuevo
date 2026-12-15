@@ -1,29 +1,31 @@
 // lib/screens/home_screen.dart
-// Versión Definitiva — Auditoría Doctorado en Ingeniería Informática
-// Arquitectura completa: HomeScreen, Feed TikTok con Banner Anclado, MyVideos y Profile.
+// Versión Definitiva — HomeScreen + Feed TikTok + Banner AdMob
+// [ACTUALIZADO 2026-12-14]:
+// - Usa ProfileScreen externo (profile_screen.dart)
+// - SharePlus moderno (share_plus 13.x)
+// - expand: 'creador' en feed
+// - Sin MyVideosScreen/VideoCardMini legacy
+// - Logs forenses paso a paso
 
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:visibility_detector/visibility_detector.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart'; // 💰 Importado para AdMob
+import 'package:google_mobile_ads/google_mobile_ads.dart';
 
-import '../providers/auth_provider.dart';
+import '../core/config/ad_config.dart';
 import '../services/api_service.dart';
-import '../services/ads_service.dart'; // 💰 Servicio de anuncios
+import '../services/ads_service.dart';
 import 'upload_screen.dart';
+import 'profile_screen.dart';
 
 // ─── CACHE MANAGER PERSONALIZADO ──────────────────────────────────
 class CustomCacheManager extends CacheManager {
   static const key = 'videitosCache';
   static final CustomCacheManager _instance = CustomCacheManager._internal();
-
   factory CustomCacheManager() => _instance;
-
   CustomCacheManager._internal()
       : super(
           Config(
@@ -50,16 +52,18 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    debugPrint('🏠 [HomeScreen] Inicializando contenedor principal de navegación...');
-    _pages = [
-      const FeedScreen(),
-      const UploadScreen(),
-      const ProfileScreen(),
+    debugPrint(
+        '🩺 [HomeScreen][initState] Inicializando contenedor de pestañas...');
+    _pages = const [
+      FeedScreen(),
+      UploadScreen(),
+      ProfileScreen(),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
+    debugPrint('🩺 [HomeScreen][build] Renderizando índice=$_selectedIndex');
     return Scaffold(
       body: _pages[_selectedIndex],
       bottomNavigationBar: BottomNavigationBar(
@@ -69,16 +73,15 @@ class _HomeScreenState extends State<HomeScreen> {
         unselectedItemColor: Colors.grey,
         onTap: (index) {
           if (index == 1 && !ApiService.instance.isLoggedIn) {
-            debugPrint('⚠️ [HomeScreen] Intento de acceso a "Subir" sin sesión activa.');
+            debugPrint('⚠️ [HomeScreen][onTap] Intento de subir sin sesión.');
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Debes iniciar sesión para subir videos')),
+              const SnackBar(
+                  content: Text('Debes iniciar sesión para subir videos')),
             );
             return;
           }
-          debugPrint('🔄 [HomeScreen] Cambiando a pestaña de índice: $index');
-          setState(() {
-            _selectedIndex = index;
-          });
+          debugPrint('🩺 [HomeScreen][onTap] Cambiando a pestaña=$index');
+          setState(() => _selectedIndex = index);
         },
         items: const [
           BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Feed'),
@@ -90,7 +93,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// ─── PANTALLA DE FEED CON BÚSQUEDA Y BANNER ANCLADO ───────────────
+// ─── FEED SCREEN CON BÚSQUEDA Y BANNER ANCLADO ────────────────────
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key});
 
@@ -107,14 +110,15 @@ class _FeedScreenState extends State<FeedScreen> {
   final PageController _pageController = PageController();
   int _currentPage = 0;
 
-  // ─── ADMOB: BANNER ANCLADO ───────────────────────────────────────
   BannerAd? _bannerAd;
   bool _isBannerLoaded = false;
 
   @override
   void initState() {
     super.initState();
-    debugPrint('📺 [FeedScreen] Inicializando Feed y cargando banner publicitario...');
+    debugPrint('🩺 [FeedScreen][initState] Cargando feed y banner...');
+    debugPrint(
+        '🩺 [FeedScreen][initState] AdConfig: ${AdConfig.debugSnapshot()}');
     _loadVideos();
     _loadBannerAd();
     _pageController.addListener(_onPageChange);
@@ -122,7 +126,7 @@ class _FeedScreenState extends State<FeedScreen> {
 
   @override
   void dispose() {
-    debugPrint('🧹 [FeedScreen] Liberando recursos de FeedScreen...');
+    debugPrint('🩺 [FeedScreen][dispose] Liberando recursos...');
     _debounceTimer?.cancel();
     _pageController.removeListener(_onPageChange);
     _pageController.dispose();
@@ -130,28 +134,29 @@ class _FeedScreenState extends State<FeedScreen> {
     super.dispose();
   }
 
-  // ─── CARGAR BANNER DE ADMOB ──────────────────────────────────────
   void _loadBannerAd() {
-    debugPrint('💰 [FeedScreen] Solicitando creación de banner anclado...');
+    debugPrint('🩺 [FeedScreen][_loadBannerAd] Solicitando banner AdMob...');
     try {
       _bannerAd = AdsService().createBannerAd(
         onLoaded: () {
-          debugPrint('✅ [FeedScreen] Banner de AdMob cargado exitosamente.');
+          debugPrint('✅ [FeedScreen][_loadBannerAd] Banner cargado.');
           if (mounted) setState(() => _isBannerLoaded = true);
         },
         onFailed: (error) {
-          debugPrint('❌ [FeedScreen] Error al cargar banner de AdMob: ${error.message}');
+          debugPrint('❌ [FeedScreen][_loadBannerAd] Error: ${error.message}');
           if (mounted) setState(() => _isBannerLoaded = false);
         },
       );
-    } catch (e) {
-      debugPrint('💥 [FeedScreen] Excepción al crear banner: $e');
+    } catch (e, st) {
+      debugPrint('💥 [FeedScreen][_loadBannerAd] Excepción: $e');
+      debugPrintStack(stackTrace: st);
     }
   }
 
   void _onPageChange() {
     final newPage = _pageController.page?.round() ?? 0;
     if (newPage != _currentPage) {
+      debugPrint('🩺 [FeedScreen][_onPageChange] Página=$newPage');
       _currentPage = newPage;
       _preloadVideo(_currentPage);
     }
@@ -166,14 +171,16 @@ class _FeedScreenState extends State<FeedScreen> {
       final videoUrl =
           '${ApiService.instance.baseUrl}/api/files/videitos/${video.id}/$videoFile';
       CustomCacheManager().getSingleFile(videoUrl).then((_) {
-        debugPrint('📦 [FeedScreen] Precargado video en índice $index');
+        debugPrint('📦 [FeedScreen][_preloadVideo] Precargado índice=$index');
       }).catchError((_) {});
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('⚠️ [FeedScreen][_preloadVideo] Error: $e');
+    }
   }
 
   Future<void> _loadVideos() async {
     if (!ApiService.instance.isLoggedIn) {
-      debugPrint('⚠️ [FeedScreen] Usuario no autenticado al intentar cargar videos.');
+      debugPrint('⚠️ [FeedScreen][_loadVideos] Usuario no autenticado.');
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -185,14 +192,22 @@ class _FeedScreenState extends State<FeedScreen> {
 
     setState(() => _isLoading = true);
     try {
-      debugPrint('🔧 [FeedScreen] Consultando colección "videitos" en PocketBase...');
+      debugPrint(
+          '🩺 [FeedScreen][_loadVideos] Consultando "videitos" filtro="$_searchQuery"');
       String filter = '';
       if (_searchQuery.isNotEmpty) {
         filter = 'titulo ~ "$_searchQuery"';
       }
+
       final result = await ApiService.instance.pb
           .collection('videitos')
-          .getList(sort: '-created', perPage: 50, filter: filter);
+          .getList(
+            sort: '-created',
+            perPage: 50,
+            filter: filter.isEmpty ? null : filter,
+            expand: 'creador',
+          )
+          .timeout(const Duration(seconds: 15));
 
       if (mounted) {
         setState(() {
@@ -200,11 +215,13 @@ class _FeedScreenState extends State<FeedScreen> {
           _isLoading = false;
           _error = '';
         });
-        debugPrint('✅ [FeedScreen] ${_videos.length} videos cargados correctamente.');
+        debugPrint(
+            '✅ [FeedScreen][_loadVideos] Cargados ${_videos.length} videos.');
         if (_videos.isNotEmpty) _preloadVideo(0);
       }
-    } catch (e) {
-      debugPrint('❌ [FeedScreen] Error al cargar videos desde PocketBase: $e');
+    } catch (e, st) {
+      debugPrint('❌ [FeedScreen][_loadVideos] Error: $e');
+      debugPrintStack(stackTrace: st);
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -238,9 +255,7 @@ class _FeedScreenState extends State<FeedScreen> {
               onChanged: (query) {
                 _debounceTimer?.cancel();
                 _debounceTimer = Timer(const Duration(milliseconds: 500), () {
-                  setState(() {
-                    _searchQuery = query;
-                  });
+                  setState(() => _searchQuery = query);
                   _loadVideos();
                 });
               },
@@ -271,9 +286,7 @@ class _FeedScreenState extends State<FeedScreen> {
             Text(_error, style: const TextStyle(color: Colors.white)),
             const SizedBox(height: 20),
             ElevatedButton(
-              onPressed: _loadVideos,
-              child: const Text('Reintentar'),
-            ),
+                onPressed: _loadVideos, child: const Text('Reintentar')),
           ],
         ),
       );
@@ -298,12 +311,10 @@ class _FeedScreenState extends State<FeedScreen> {
       );
     }
 
-    // 🌟 ARQUITECTURA DE STACK: Feed de videos + Banner Anclado Inferior Fijo
     return Stack(
       children: [
-        // 1. PageView de videos vertical estilo TikTok (con padding inferior para el banner)
         Positioned.fill(
-          bottom: 55, // Espacio reservado para que el contenido no quede oculto bajo el banner
+          bottom: 55,
           child: PageView.builder(
             controller: _pageController,
             scrollDirection: Axis.vertical,
@@ -312,8 +323,28 @@ class _FeedScreenState extends State<FeedScreen> {
               final video = _videos[index];
               final videoId = video.id;
               final videoFile = video.data['archivo_video'] ?? '';
-              final titulo = video.data['titulo'] ?? 'Sin título';
-              final creador = video.data['creador'] ?? 'Usuario';
+              final titulo = (video.data['titulo'] ?? 'Sin título').toString();
+
+              String creador = 'Usuario';
+              try {
+                final expand = video.expand;
+                if (expand != null && expand.containsKey('creador')) {
+                  final rel = expand['creador'];
+                  if (rel is Map) {
+                    creador = (rel['username'] ??
+                            rel['name'] ??
+                            rel['email'] ??
+                            'Usuario')
+                        .toString();
+                  }
+                } else if (video.data['creador'] != null) {
+                  creador = video.data['creador'].toString();
+                }
+              } catch (e) {
+                debugPrint(
+                    '⚠️ [FeedScreen][_buildBody] Error leyendo creador: $e');
+              }
+
               final videoUrl =
                   '${ApiService.instance.baseUrl}/api/files/videitos/$videoId/$videoFile';
 
@@ -323,16 +354,11 @@ class _FeedScreenState extends State<FeedScreen> {
                 title: titulo,
                 creator: creador,
                 index: index,
-                onVideoViewed: () {
-                  // Notificar visualización para control de anuncios intersticiales
-                  AdsService().onVideoViewed();
-                },
+                onVideoViewed: () => AdsService().onVideoViewed(),
               );
             },
           ),
         ),
-
-        // 2. Banner de AdMob Anclado Permanentemente en la Parte Inferior
         Positioned(
           bottom: 0,
           left: 0,
@@ -361,14 +387,11 @@ class _FeedScreenState extends State<FeedScreen> {
       return const SizedBox(
         height: 50,
         child: Center(
-          child: Text(
-            'Cargando anuncio publicitario...',
-            style: TextStyle(color: Colors.grey, fontSize: 11),
-          ),
+          child: Text('Cargando anuncio...',
+              style: TextStyle(color: Colors.grey, fontSize: 11)),
         ),
       );
     }
-
     return SizedBox(
       width: _bannerAd!.size.width.toDouble(),
       height: _bannerAd!.size.height.toDouble(),
@@ -425,7 +448,7 @@ class _TikTokVideoCardState extends State<TikTokVideoCard> {
     });
 
     try {
-      debugPrint('🎥 [TikTokVideoCard] Descargando/cargando video #${widget.index} desde caché...');
+      debugPrint('🩺 [TikTok][_init] Cargando video #${widget.index}');
       final file = await CustomCacheManager().getSingleFile(widget.videoUrl);
       _controller = VideoPlayerController.file(file);
       await _controller!.initialize();
@@ -444,8 +467,10 @@ class _TikTokVideoCardState extends State<TikTokVideoCard> {
         _viewNotified = true;
         widget.onVideoViewed?.call();
       }
-    } catch (e) {
-      debugPrint('❌ [TikTokVideoCard] Error cargando video #${widget.index}: $e');
+      debugPrint('✅ [TikTok][_init] Video #${widget.index} listo.');
+    } catch (e, st) {
+      debugPrint('❌ [TikTok][_init] Error #${widget.index}: $e');
+      debugPrintStack(stackTrace: st);
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -474,12 +499,20 @@ class _TikTokVideoCardState extends State<TikTokVideoCard> {
     });
   }
 
-  void _shareVideo() {
-    Share.share(
-      '🎬 ${widget.title}\n'
-      '👤 @${widget.creator}\n'
-      '📹 ${widget.videoUrl}',
-    );
+  Future<void> _shareVideo() async {
+    debugPrint('🩺 [TikTok][_shareVideo] Compartiendo #${widget.index}');
+    try {
+      await SharePlus.instance.share(
+        ShareParams(
+          text:
+              '🎬 ${widget.title}\n👤 @${widget.creator}\n📹 ${widget.videoUrl}',
+          subject: 'Video de Videitos',
+        ),
+      );
+    } catch (e, st) {
+      debugPrint('❌ [TikTok][_shareVideo] Error: $e');
+      debugPrintStack(stackTrace: st);
+    }
   }
 
   @override
@@ -538,14 +571,11 @@ class _TikTokVideoCardState extends State<TikTokVideoCard> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           CircularProgressIndicator(
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                                Color(0xFF00D4FF)),
-                          ),
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                  Color(0xFF00D4FF))),
                           SizedBox(height: 10),
-                          Text(
-                            'Cargando video...',
-                            style: TextStyle(color: Colors.white70),
-                          ),
+                          Text('Cargando video...',
+                              style: TextStyle(color: Colors.white70)),
                         ],
                       ),
                     )
@@ -557,10 +587,8 @@ class _TikTokVideoCardState extends State<TikTokVideoCard> {
                               Icon(Icons.broken_image,
                                   size: 60, color: Colors.grey),
                               SizedBox(height: 10),
-                              Text(
-                                'Video no disponible',
-                                style: TextStyle(color: Colors.grey),
-                              ),
+                              Text('Video no disponible',
+                                  style: TextStyle(color: Colors.grey)),
                             ],
                           ),
                         )
@@ -585,7 +613,7 @@ class _TikTokVideoCardState extends State<TikTokVideoCard> {
                       end: Alignment.bottomCenter,
                       colors: [
                         Colors.transparent,
-                        Colors.black.withValues(alpha: 0.6),
+                        Colors.black.withValues(alpha: 0.6)
                       ],
                       stops: const [0.7, 1.0],
                     ),
@@ -596,22 +624,15 @@ class _TikTokVideoCardState extends State<TikTokVideoCard> {
                       mainAxisAlignment: MainAxisAlignment.end,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          widget.title,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 20,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+                        Text(widget.title,
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.bold)),
                         const SizedBox(height: 4),
-                        Text(
-                          '@${widget.creator}',
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 16,
-                          ),
-                        ),
+                        Text('@${widget.creator}',
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 16)),
                         const SizedBox(height: 20),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.end,
@@ -628,22 +649,18 @@ class _TikTokVideoCardState extends State<TikTokVideoCard> {
                                   ),
                                   onPressed: _toggleLike,
                                 ),
-                                Text(
-                                  '$_likes',
-                                  style: const TextStyle(
-                                      color: Colors.white, fontSize: 16),
-                                ),
+                                Text('$_likes',
+                                    style: const TextStyle(
+                                        color: Colors.white, fontSize: 16)),
                                 const SizedBox(height: 16),
                                 IconButton(
                                   icon: const Icon(Icons.share_outlined,
                                       color: Colors.white, size: 40),
                                   onPressed: _shareVideo,
                                 ),
-                                const Text(
-                                  'Compartir',
-                                  style: TextStyle(
-                                      color: Colors.white, fontSize: 12),
-                                ),
+                                const Text('Compartir',
+                                    style: TextStyle(
+                                        color: Colors.white, fontSize: 12)),
                               ],
                             ),
                           ],
@@ -664,432 +681,6 @@ class _TikTokVideoCardState extends State<TikTokVideoCard> {
                   ),
                 ),
               ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ─── PANTALLA DE MIS VIDEOS ──────────────────────────────────────
-class MyVideosScreen extends StatefulWidget {
-  const MyVideosScreen({super.key});
-
-  @override
-  State<MyVideosScreen> createState() => _MyVideosScreenState();
-}
-
-class _MyVideosScreenState extends State<MyVideosScreen> {
-  List<dynamic> _videos = [];
-  bool _isLoading = true;
-  String _error = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _loadMyVideos();
-  }
-
-  Future<void> _loadMyVideos() async {
-    if (!ApiService.instance.isLoggedIn) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _error = 'Inicia sesión para ver tus videos.';
-        });
-      }
-      return;
-    }
-
-    final userId = ApiService.instance.currentUser?.id;
-    if (userId == null) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _error = 'Usuario no identificado.';
-        });
-      }
-      return;
-    }
-
-    try {
-      final result =
-          await ApiService.instance.pb.collection('videitos').getList(
-                filter: 'creador = "$userId"',
-                sort: '-created',
-                perPage: 50,
-              );
-
-      if (mounted) {
-        setState(() {
-          _videos = result.items;
-          _isLoading = false;
-          _error = '';
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _error = 'Error al cargar tus videos: $e';
-        });
-      }
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mis Videos'),
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-      ),
-      body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(
-                valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00D4FF)),
-              ),
-            )
-          : _error.isNotEmpty
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.error_outline,
-                          size: 60, color: Colors.grey),
-                      const SizedBox(height: 20),
-                      Text(_error, style: const TextStyle(color: Colors.white)),
-                      const SizedBox(height: 20),
-                      ElevatedButton(
-                        onPressed: _loadMyVideos,
-                        child: const Text('Reintentar'),
-                      ),
-                    ],
-                  ),
-                )
-              : _videos.isEmpty
-                  ? const Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.video_library,
-                              size: 60, color: Colors.grey),
-                          SizedBox(height: 20),
-                          Text(
-                            'No has subido videos aún.',
-                            style: TextStyle(color: Colors.grey, fontSize: 16),
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: _videos.length,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      itemBuilder: (context, index) {
-                        final video = _videos[index];
-                        final videoId = video.id;
-                        final videoFile = video.data['archivo_video'] ?? '';
-                        final titulo = video.data['titulo'] ?? 'Sin título';
-                        final videoUrl =
-                            '${ApiService.instance.baseUrl}/api/files/videitos/$videoId/$videoFile';
-
-                        return Container(
-                          margin: const EdgeInsets.symmetric(
-                              vertical: 8, horizontal: 16),
-                          height: 200,
-                          decoration: BoxDecoration(
-                            color: Colors.grey[900],
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: VideoCardMini(
-                              videoUrl: videoUrl,
-                              title: titulo,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-    );
-  }
-}
-
-// ─── MINI REPRODUCTOR ──────────────────────────────────────────
-class VideoCardMini extends StatefulWidget {
-  final String videoUrl;
-  final String title;
-
-  const VideoCardMini({super.key, required this.videoUrl, required this.title});
-
-  @override
-  State<VideoCardMini> createState() => _VideoCardMiniState();
-}
-
-class _VideoCardMiniState extends State<VideoCardMini> {
-  VideoPlayerController? _controller;
-  bool _isInitialized = false;
-  bool _isLoading = true;
-  bool _hasError = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _initializeVideo();
-  }
-
-  Future<void> _initializeVideo() async {
-    try {
-      final file = await CustomCacheManager().getSingleFile(widget.videoUrl);
-      _controller = VideoPlayerController.file(file);
-      await _controller!.initialize();
-      if (mounted) {
-        setState(() {
-          _isInitialized = true;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      debugPrint('❌ Error cargando video mini: $e');
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _hasError = true;
-        });
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Center(
-        child: CircularProgressIndicator(
-          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF00D4FF)),
-        ),
-      );
-    }
-    if (_hasError) {
-      return const Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.broken_image, color: Colors.grey, size: 40),
-            Text('Video no disponible', style: TextStyle(color: Colors.grey)),
-          ],
-        ),
-      );
-    }
-    return _isInitialized && _controller != null
-        ? FittedBox(
-            fit: BoxFit.cover,
-            child: SizedBox(
-              width: _controller!.value.size.width,
-              height: _controller!.value.size.height,
-              child: VideoPlayer(_controller!),
-            ),
-          )
-        : Container();
-  }
-}
-
-// ─── PANTALLA DE PERFIL ──────────────────────────────────────────
-class ProfileScreen extends StatelessWidget {
-  const ProfileScreen({super.key});
-
-  Future<void> _launchUrl(String url) async {
-    final uri = Uri.parse(url);
-    if (await canLaunchUrl(uri)) {
-      await launchUrl(uri);
-    } else {
-      throw Exception('No se pudo abrir el enlace: $url');
-    }
-  }
-
-  Future<void> _deleteAccount(BuildContext context) async {
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final user = auth.currentUser;
-
-    if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No hay usuario autenticado.')),
-      );
-      return;
-    }
-
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('¿Eliminar cuenta?'),
-        content: const Text(
-          'Esta acción eliminará permanentemente tu cuenta y todos tus datos asociados. No se puede deshacer.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm != true) return;
-
-    try {
-      await ApiService.instance.pb.collection('users').delete(user.id);
-      auth.logout();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Cuenta eliminada correctamente.'),
-          backgroundColor: Colors.green,
-        ),
-      );
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Error al eliminar cuenta: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final auth = Provider.of<AuthProvider>(context);
-    final user = auth.currentUser;
-
-    final username = user?.data['username'] ?? 'Usuario';
-    final email = user?.data['email'] ?? 'Sin email';
-    final initial = username.isNotEmpty ? username[0].toUpperCase() : '?';
-
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        title: const Text('Perfil'),
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 50,
-                  backgroundColor: const Color(0xFF00D4FF),
-                  child: Text(
-                    initial,
-                    style: const TextStyle(
-                      fontSize: 40,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 20),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      username,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      email,
-                      style: const TextStyle(
-                        color: Colors.grey,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 30),
-            const Divider(color: Colors.grey),
-            ListTile(
-              leading:
-                  const Icon(Icons.video_library, color: Color(0xFF00D4FF)),
-              title: const Text('Mis Videos',
-                  style: TextStyle(color: Colors.white)),
-              trailing: const Icon(Icons.arrow_forward_ios,
-                  color: Colors.grey, size: 16),
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(builder: (_) => const MyVideosScreen()),
-                );
-              },
-            ),
-            ListTile(
-              leading:
-                  const Icon(Icons.report_problem, color: Color(0xFF00D4FF)),
-              title: const Text('Reportar un problema',
-                  style: TextStyle(color: Colors.white)),
-              trailing: const Icon(Icons.arrow_forward_ios,
-                  color: Colors.grey, size: 16),
-              onTap: () {
-                _launchUrl('https://forms.gle/JmVaP7aTNJ2mbnMr6');
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.privacy_tip, color: Color(0xFF00D4FF)),
-              title: const Text(
-                'Términos y Políticas de Privacidad',
-                style: TextStyle(color: Colors.white),
-              ),
-              subtitle: const Text(
-                'Plataforma exclusiva para mayores de 18 años',
-                style: TextStyle(color: Colors.grey, fontSize: 12),
-              ),
-              trailing: const Icon(Icons.arrow_forward_ios,
-                  color: Colors.grey, size: 16),
-              onTap: () {
-                _launchUrl('https://videitos.cl/privacy-policy/');
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_forever, color: Colors.red),
-              title: const Text(
-                'Eliminar cuenta y datos asociados',
-                style: TextStyle(color: Colors.red),
-              ),
-              trailing: const Icon(Icons.arrow_forward_ios,
-                  color: Colors.grey, size: 16),
-              onTap: () => _deleteAccount(context),
-            ),
-            ListTile(
-              leading: const Icon(Icons.logout, color: Colors.red),
-              title: const Text(
-                'Cerrar sesión',
-                style: TextStyle(color: Colors.red),
-              ),
-              onTap: () {
-                auth.logout();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Sesión cerrada')),
-                );
-              },
-            ),
           ],
         ),
       ),

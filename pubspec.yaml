@@ -8,7 +8,7 @@ publish_to: 'none'
 # [LOG] CRÍTICO: Mantenemos el build 1000007. Si necesitas subir otro
 # build a TestFlight o App Store, recuerda incrementar este número.
 # ═══════════════════════════════════════════════════════════════════════════
-version: 7.0.4+1000007
+version: 7.0.4+1000009
 
 # ═══════════════════════════════════════════════════════════════════════════
 # [LOG][02 - ENTORNO DART & FLUTTER SDK]
